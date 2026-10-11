@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\update_grade_item;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\update_grade_item::class)]
 /**
  * External function test (template for the rest of the plugin's externals):
  * update_grade_item on manual items and its guard rails.
@@ -27,7 +28,6 @@ use local_mcpconnector\external\update_grade_item;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\update_grade_item
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\update_grade_item::class)]
 final class external_update_grade_item_test extends \advanced_testcase {
     /**
      * Creates a course with a manual grade item.

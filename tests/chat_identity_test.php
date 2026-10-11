@@ -21,6 +21,8 @@ use local_mcpconnector\local\license;
 use local_mcpconnector\local\roles;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\tokens;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\panel::class)]
 /**
  * Tests for the chat identity's Moodle side: the service account, its role and
  * the status the Chat tab reads back.
@@ -40,8 +42,6 @@ use local_mcpconnector\local\tokens;
  * @covers     \local_mcpconnector\local\chat::role_options
  * @covers     \local_mcpconnector\local\panel::list_keys
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\panel::class)]
 final class chat_identity_test extends \advanced_testcase {
     /**
      * Seeds the plugin services.

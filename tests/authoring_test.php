@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\create_book;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\create_book::class)]
 /**
  * Authoring tools (2.22): a book must come out with its chapters ordered and
  * nested as requested, and the guards must hold.
@@ -27,7 +28,6 @@ use local_mcpconnector\external\create_book;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\create_book
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\create_book::class)]
 final class authoring_test extends \advanced_testcase {
     public function test_create_book_with_nested_chapters(): void {
         global $DB;

@@ -19,6 +19,9 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
+#[\PHPUnit\Framework\Attributes\CoversClass(selector\potential_users::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(privacy\provider::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 /**
  * Tests for what the admin pages rely on: the user selector, the audit events
  * and the privacy export of the plugin's user preference.
@@ -30,9 +33,6 @@ use local_mcpconnector\local\sync;
  * @covers     \local_mcpconnector\local\keys::log_event
  * @covers     \local_mcpconnector\privacy\provider
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(selector\potential_users::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(privacy\provider::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class admin_pages_support_test extends \advanced_testcase {
     /**
      * Seeds the plugin services.

@@ -18,6 +18,8 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\tokens;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
+#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_uninstall')]
 /**
  * Tests for services::deprovision() — the cleanup shared by
  * the uninstall hook and the manual "Deprovision" button on services.php. Must
@@ -32,8 +34,6 @@ use local_mcpconnector\local\tokens;
  * @covers     \local_mcpconnector\local\services::deprovision
  * @covers     \xmldb_local_mcpconnector_uninstall
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
-#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_uninstall')]
 final class deprovision_resources_test extends \advanced_testcase {
     /**
      * Seeds the plugin services and assigns the user to the teacher one,

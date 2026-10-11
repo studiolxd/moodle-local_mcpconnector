@@ -19,6 +19,7 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\tokens;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 /**
  * Reconciliation tests for local_mcpconnector_recalculate_user_key — the
  * paths that must never touch the panel: an unchanged live key is kept as-is
@@ -30,7 +31,6 @@ use local_mcpconnector\local\tokens;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\local\keys::recalculate
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class recalculate_user_key_test extends \advanced_testcase {
     /**
      * Seeds the plugin services and assigns the user to the teacher one,

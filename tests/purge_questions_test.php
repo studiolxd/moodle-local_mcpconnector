@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\purge_questions;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(purge_questions::class)]
 /**
  * Tests for purge_questions, including working through a bank in rounds.
  *
@@ -26,7 +27,6 @@ use local_mcpconnector\external\purge_questions;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\purge_questions
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(purge_questions::class)]
 final class purge_questions_test extends \advanced_testcase {
     /**
      * A question category holding $count questions.
@@ -69,13 +69,16 @@ final class purge_questions_test extends \advanced_testcase {
         $this->setAdminUser();
         $category = $this->category_with_questions(3);
 
-        $first = purge_questions::execute((int) $category->id, [], 1, 1, 2);
+        // Deleting categories needs Moodle 4.5 (core_question\category_manager).
+        $deletecategories = class_exists('\core_question\category_manager') ? 1 : 0;
+
+        $first = purge_questions::execute((int) $category->id, [], 1, $deletecategories, 2);
         $this->assertSame(2, $first['questionsdeleted']);
         $this->assertSame(1, $first['remaining']);
         // Categories wait for the round that empties them.
         $this->assertSame(0, $first['categoriesdeleted']);
 
-        $second = purge_questions::execute((int) $category->id, [], 1, 1, 2);
+        $second = purge_questions::execute((int) $category->id, [], 1, $deletecategories, 2);
         $this->assertSame(1, $second['questionsdeleted']);
         $this->assertSame(0, $second['remaining']);
     }

@@ -20,6 +20,9 @@ use local_mcpconnector\external\backup_course;
 use local_mcpconnector\external\get_job;
 use local_mcpconnector\external\restore_course;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(local\jobs::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(task\course_transfer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(get_job::class)]
 /**
  * Tests for async course backup/restore: the job record, the task that runs
  * it as the requesting user, and get_job.
@@ -31,9 +34,6 @@ use local_mcpconnector\external\restore_course;
  * @covers     \local_mcpconnector\task\course_transfer
  * @covers     \local_mcpconnector\external\get_job
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(local\jobs::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(task\course_transfer::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(get_job::class)]
 final class async_jobs_test extends \advanced_testcase {
     public function test_async_backup_is_queued_then_run_by_the_task(): void {
         global $DB;

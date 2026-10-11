@@ -17,6 +17,8 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\services;
+#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_install')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 /**
  * Tests that the plugin services get their local_mcpconnector_* functions on a
  * clean install, and that installs made before 1.3.4 — whose services were
@@ -34,8 +36,6 @@ use local_mcpconnector\local\services;
  * @covers     \xmldb_local_mcpconnector_install
  * @covers     \local_mcpconnector\local\services::add_missing_plugin_functions
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_install')]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 final class service_functions_install_test extends \advanced_testcase {
     /**
      * Loads the install hook.

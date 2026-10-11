@@ -19,6 +19,14 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\chat;
 use local_mcpconnector\local\services;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(output\renderer::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\license_page::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\keys_page::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\health_page::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\services_page::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\chat_page::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\users_page::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(output\authorize_consent::class)]
 /**
  * Renders every admin page's template with real data, so a broken template,
  * a missing string or a bad context key fails here rather than in a browser.
@@ -28,14 +36,6 @@ use local_mcpconnector\local\services;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\output\renderer
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(output\renderer::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\license_page::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\keys_page::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\health_page::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\services_page::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\chat_page::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\users_page::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(output\authorize_consent::class)]
 final class output_test extends \advanced_testcase {
     /**
      * The plugin renderer, on an admin page.

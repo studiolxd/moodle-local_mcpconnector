@@ -19,6 +19,7 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\oauth;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 /**
  * Tests for who may connect through OAuth: only users the administrator gave
  * access, by hand or through the automatic sync of their role.
@@ -28,7 +29,6 @@ use local_mcpconnector\local\sync;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\local\oauth::service_for_user
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 final class oauth_access_test extends \advanced_testcase {
     /**
      * Seeds the services and validates a license.

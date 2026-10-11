@@ -230,7 +230,7 @@ final class sync {
      *
      * @param string[] $roles The user's effective roles.
      * @param int[] $currentserviceids Plugin services the user is assigned to now.
-     * @param array<string,int> $idmap Service shortname => id.
+     * @param array $idmap Service shortname => id.
      * @param string|null $limittoservice Only reconcile this service.
      * @param bool $removeonly Never add, only remove.
      * @param string[]|null $enabledservices Automatic paths: only touch these services.
@@ -445,7 +445,7 @@ final class sync {
      * key that is about to expire — goes through the full per-user sync.
      *
      * @param int[] $serviceids Plugin services the user is assigned to (unchanged).
-     * @param array<string,int> $idmap Service shortname => id.
+     * @param array $idmap Service shortname => id.
      * @param int[] $tokenserviceids Plugin services the user holds a token for.
      * @param stdClass[] $livekeys The user's non-revoked local key rows.
      * @return bool

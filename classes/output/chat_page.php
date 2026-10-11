@@ -32,7 +32,7 @@ final class chat_page implements \renderable, \templatable {
      * Constructor.
      *
      * @param array $status What chat::status() found.
-     * @param array<string,string> $roleoptions Role shortname => name.
+     * @param array $roleoptions Role shortname => name.
      * @param bool $licenseok Whether the license is validated.
      * @param int $checkedat When "Check now" last ran (0 = never).
      * @param bool $canprovision Whether the viewer may create or regenerate it (moodle/site:config).

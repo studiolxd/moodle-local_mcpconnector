@@ -20,6 +20,8 @@ use local_mcpconnector\external\create_module;
 use local_mcpconnector\external\create_scorm;
 use local_mcpconnector\external\update_scorm;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\create_scorm::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\update_scorm::class)]
 /**
  * SCORM settings + package replacement (2.23).
  *
@@ -41,8 +43,6 @@ use local_mcpconnector\external\update_scorm;
  * @covers     \local_mcpconnector\external\create_scorm
  * @covers     \local_mcpconnector\external\update_scorm
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\create_scorm::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\update_scorm::class)]
 final class scorm_update_test extends \advanced_testcase {
     protected function setUp(): void {
         parent::setUp();

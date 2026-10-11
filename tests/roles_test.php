@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\local\roles;
 use local_mcpconnector\local\services;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 /**
  * Unit tests for the pure role-mapping helpers.
  *
@@ -32,7 +33,6 @@ use local_mcpconnector\local\services;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\local\services::role_of
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 final class roles_test extends \advanced_testcase {
     /** @var string[] The six roles the panel's enum accepts. */
     private const ROLES = ['admin', 'manager', 'editingteacher', 'teacher', 'student', 'user'];

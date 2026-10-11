@@ -22,6 +22,9 @@ use local_mcpconnector\local\roles;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
 use local_mcpconnector\local\tokens;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\sync::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\roles::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 /**
  * Tests for the bulk user sync: the shared planning rules, the bulk role
  * lookup, the "settled" shortcut and the administrator's opt-out.
@@ -36,9 +39,6 @@ use local_mcpconnector\local\tokens;
  * @covers     \local_mcpconnector\local\sync::set_optout
  * @covers     \local_mcpconnector\local\keys::purge_revoked
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\sync::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\roles::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class sync_users_test extends \advanced_testcase {
     /**
      * Seeds the services and validates a license.
@@ -57,7 +57,7 @@ final class sync_users_test extends \advanced_testcase {
      * Gives a user a settled teacher key: assignment, token and one matching key row.
      *
      * @param \stdClass $user
-     * @param array<string,int> $idmap
+     * @param array $idmap Service shortname => id.
      */
     private function settle_teacher(\stdClass $user, array $idmap): void {
         global $DB;

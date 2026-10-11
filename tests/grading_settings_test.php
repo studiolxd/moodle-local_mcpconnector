@@ -19,6 +19,8 @@ namespace local_mcpconnector;
 use local_mcpconnector\external\update_assign;
 use local_mcpconnector\external\update_grade_category;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(update_assign::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(update_grade_category::class)]
 /**
  * Grading settings: scales must belong to the course (or the site),
  * aggregation methods must be real ones, switching a completion rule OFF must
@@ -31,8 +33,6 @@ use local_mcpconnector\external\update_grade_category;
  * @covers     \local_mcpconnector\external\update_assign
  * @covers     \local_mcpconnector\external\update_grade_category
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(update_assign::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(update_grade_category::class)]
 final class grading_settings_test extends \advanced_testcase {
     public function test_assign_rejects_a_scale_from_another_course(): void {
         global $DB;

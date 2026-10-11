@@ -16,6 +16,7 @@
 
 namespace local_mcpconnector;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(observer::class)]
 /**
  * Tests for the event observers: they must stay cheap on the events that fire
  * in bulk, and only queue work when it can matter.
@@ -25,7 +26,6 @@ namespace local_mcpconnector;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\observer
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(observer::class)]
 final class observer_test extends \advanced_testcase {
     /**
      * Number of queued ad-hoc tasks of a class.

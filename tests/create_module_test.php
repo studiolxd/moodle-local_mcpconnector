@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\create_module;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(create_module::class)]
 /**
  * create_module (and every creator built on create_module::add): the same
  * pre-add checks as core's "add an activity" form — mod/X:addinstance, the
@@ -28,7 +29,6 @@ use local_mcpconnector\external\create_module;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\create_module
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(create_module::class)]
 final class create_module_test extends \advanced_testcase {
     public function test_an_editing_teacher_creates_a_forum(): void {
         global $DB;

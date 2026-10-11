@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\set_course_completion;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(set_course_completion::class)]
 /**
  * set_course_completion: like course/completion.php, criteria are locked once
  * learners have course-completion data — replacing them (which wipes that
@@ -28,7 +29,6 @@ use local_mcpconnector\external\set_course_completion;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\set_course_completion
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(set_course_completion::class)]
 final class set_course_completion_test extends \advanced_testcase {
     /**
      * A completion-enabled course with one manually-completed forum, its

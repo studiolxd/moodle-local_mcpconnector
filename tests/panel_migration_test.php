@@ -19,6 +19,8 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\panel;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 /**
  * Tests for the panel-change detection that drives the key migration notice.
  *
@@ -39,8 +41,6 @@ use local_mcpconnector\local\panel;
  * @covers     \local_mcpconnector\local\license::key_is_foreign
  * @covers     \local_mcpconnector\local\keys::regenerate_many
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class panel_migration_test extends \advanced_testcase {
     /**
      * Points the plugin at a panel and marks the license validated.

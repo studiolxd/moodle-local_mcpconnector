@@ -18,6 +18,8 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\panel;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\panel::class)]
 /**
  * Tests for the MCP endpoint URL the panel returns on `/api/moodle/verify`.
  *
@@ -32,8 +34,6 @@ use local_mcpconnector\local\panel;
  * @covers     \local_mcpconnector\local\license::validate
  * @covers     \local_mcpconnector\local\panel::is_https_url
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\panel::class)]
 final class license_verify_mcp_url_test extends \advanced_testcase {
     /**
      * Configures a signable panel connection.

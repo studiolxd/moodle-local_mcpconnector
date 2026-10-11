@@ -21,6 +21,7 @@ use core_privacy\local\request\writer;
 use core_privacy\tests\provider_testcase;
 use local_mcpconnector\privacy\provider;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\privacy\provider::class)]
 /**
  * Privacy API tests: the plugin stores key METADATA per user at system
  * context — GDPR requests must find, export and delete it.
@@ -30,7 +31,6 @@ use local_mcpconnector\privacy\provider;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\privacy\provider
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\privacy\provider::class)]
 final class privacy_provider_test extends provider_testcase {
     /**
      * Inserts a key metadata row for a user.

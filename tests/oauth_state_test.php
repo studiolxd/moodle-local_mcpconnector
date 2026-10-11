@@ -17,6 +17,7 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\oauth;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 /**
  * Unit tests for local_mcpconnector_verify_oauth_state — the trust anchor of
  * the OAuth handshake: a forged or expired state must never start a token
@@ -27,7 +28,6 @@ use local_mcpconnector\local\oauth;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\local\oauth::verify_state
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 final class oauth_state_test extends \advanced_testcase {
     /** @var string The per-install panel secret used to sign. */
     private const SECRET = 'mcpk_test_secret_0123456789abcdef';

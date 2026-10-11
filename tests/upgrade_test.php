@@ -17,6 +17,7 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\license;
+#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_upgrade')]
 /**
  * Tests for the 1.4.0 upgrade step.
  *
@@ -25,7 +26,6 @@ use local_mcpconnector\local\license;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \xmldb_local_mcpconnector_upgrade
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_upgrade')]
 final class upgrade_test extends \advanced_testcase {
     public function test_keys_stamped_with_an_empty_fingerprint_get_the_current_panel(): void {
         global $CFG, $DB;

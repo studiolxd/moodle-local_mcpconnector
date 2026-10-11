@@ -19,6 +19,8 @@ namespace local_mcpconnector;
 use local_mcpconnector\external\backup_course;
 use local_mcpconnector\external\restore_course;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(backup_course::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(restore_course::class)]
 /**
  * Backup → restore ROUND-TRIP through the plugin's own code paths (the
  * network legs — presigned PUT and HTTPS fetch — are covered by url_file and
@@ -32,8 +34,6 @@ use local_mcpconnector\external\restore_course;
  * @covers     \local_mcpconnector\external\backup_course
  * @covers     \local_mcpconnector\external\restore_course
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(backup_course::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(restore_course::class)]
 final class backup_restore_test extends \advanced_testcase {
     public function test_roundtrip_restores_content_into_a_new_course(): void {
         global $DB;

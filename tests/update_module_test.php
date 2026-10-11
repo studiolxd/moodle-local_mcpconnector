@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\update_module;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(update_module::class)]
 /**
  * update_module: the guards, the two update paths, and the per-module seeding.
  *
@@ -28,7 +29,6 @@ use local_mcpconnector\external\update_module;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\update_module
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(update_module::class)]
 final class update_module_test extends \advanced_testcase {
     /**
      * Creates a course with completion enabled and one module in it.

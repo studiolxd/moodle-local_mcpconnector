@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\issue_badge;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(issue_badge::class)]
 /**
  * Tests for issue_badge — awarding must go through the core path (manual
  * award + criteria review, row in badge_issued), be idempotent, and enforce
@@ -28,7 +29,6 @@ use local_mcpconnector\external\issue_badge;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\issue_badge
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(issue_badge::class)]
 final class external_issue_badge_test extends \advanced_testcase {
     /**
      * Creates an ACTIVE badge, by default awardable by hand by editing

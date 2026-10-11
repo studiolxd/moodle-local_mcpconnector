@@ -17,6 +17,8 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\key_email;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\task\send_key_email::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\key_email::class)]
 /**
  * Tests for the background delivery of a freshly minted MCP key.
  *
@@ -31,8 +33,6 @@ use local_mcpconnector\local\key_email;
  * @covers     \local_mcpconnector\task\send_key_email
  * @covers     \local_mcpconnector\local\key_email::queue
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\task\send_key_email::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\key_email::class)]
 final class send_key_email_task_test extends \advanced_testcase {
     /** @var string A key value shaped like the panel's. */
     private const KEY = 'mcpk_0123456789abcdef0123456789abcdef';

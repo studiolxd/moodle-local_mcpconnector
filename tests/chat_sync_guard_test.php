@@ -21,6 +21,9 @@ use local_mcpconnector\local\keys;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
 use local_mcpconnector\local\tokens;
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\sync::class)]
 /**
  * The chat service account must be invisible to the automatic provisioning.
  *
@@ -36,9 +39,6 @@ use local_mcpconnector\local\tokens;
  * @covers     \local_mcpconnector\local\sync::sync_user
  * @covers     \local_mcpconnector\local\keys::delete_for_user
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\sync::class)]
 final class chat_sync_guard_test extends \advanced_testcase {
     /**
      * Seeds the plugin services and the chat account.
