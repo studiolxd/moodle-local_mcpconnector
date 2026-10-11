@@ -5,8 +5,18 @@ All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 ## 1.5.0 — 2026-10-11
 
 Internal restructuring for maintainability and the Moodle plugins directory
-review. **No database change and no change in behaviour** for webservices,
-tasks or the panel.
+review, plus an immediate answer to the MCP client when an OAuth request ends
+without a token. **No database change.**
+
+### Added
+- **OAuth: the panel hears about a refusal at once.** When the user cancels
+  on the consent screen, has no MCP access, or signed in as guest,
+  `authorize.php` calls the signed `/api/moodle/oauth/deny` (`reason`
+  `cancelled` | `no_access` | `guest`) and sends the browser to the
+  callback the panel returns, so the MCP client gets an error right away
+  instead of waiting for the handshake to expire. If the panel cannot be told,
+  Moodle shows its own message as before. An invalid or expired state is never
+  reported (there is nothing waiting on the panel).
 
 ### Changed
 - **`lib.php` holds only the legacy page callback.** The code moved to

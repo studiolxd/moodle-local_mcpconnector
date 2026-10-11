@@ -60,13 +60,35 @@ final class oauth {
     }
 
     /**
+     * Tells the panel the OAuth request ends without a token, so the MCP client
+     * gets an immediate error instead of waiting for the handshake to expire.
+     *
+     * Only for a state that verified: an invalid or expired one has nothing on
+     * the panel's side to end. The panel accepts either deliver or deny for a
+     * state, whichever arrives first.
+     *
+     * @param string $state The signed state, as received.
+     * @param string $reason cancelled (the user said no), no_access (no MCP access) or guest.
+     * @return string|null The one-time browser callback, or null when the panel
+     *                     refused or could not be reached (the caller shows its own message).
+     */
+    public static function deny(string $state, string $reason): ?string {
+        $result = panel::call('/api/moodle/oauth/deny', [
+            'state' => $state,
+            'reason' => $reason,
+        ]);
+        $url = $result['data']['callbackUrl'] ?? null;
+        return !empty($result['ok']) && is_string($url) && $url !== '' ? $url : null;
+    }
+
+    /**
      * Deliver a freshly minted webservice token to the panel for the OAuth flow,
      * over the existing signed server-to-server channel (never the browser).
      *
      * @param string $state The signed state echoed back so the panel matches the handshake.
      * @param int $userid The Moodle user id.
      * @param string $token The webservice token.
-     * @param array $roles The user's effective roles.
+     * @param array $roles The roles of the user's assigned services.
      * @param int $expiresat Token expiry (unix seconds; 0 = permanent).
      * @return array The panel API result: ['ok' => bool, 'data' => ['callbackUrl' => ...], 'error' => ...].
      */

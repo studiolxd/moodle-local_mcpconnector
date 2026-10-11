@@ -119,6 +119,26 @@ final class oauth_access_test extends \advanced_testcase {
         $this->assert_refused((int) $user->id, 'authorize_error_not_assigned');
     }
 
+    public function test_deny_hands_back_the_panel_callback(): void {
+        $this->resetAfterTest();
+        $this->setup_plugin();
+
+        \curl::mock_response(json_encode(['callbackUrl' => 'https://mcp.example.com/mcp/callback?denied=abc']));
+
+        $this->assertSame('https://mcp.example.com/mcp/callback?denied=abc', oauth::deny('state.sig', 'cancelled'));
+    }
+
+    public function test_a_refused_deny_leaves_the_message_to_moodle(): void {
+        $this->resetAfterTest();
+        $this->setup_plugin();
+
+        // Already delivered, expired, another connection...: the panel says no.
+        \curl::mock_response(json_encode(['error' => 'invalid_state']));
+
+        $this->assertNull(oauth::deny('state.sig', 'no_access'));
+        $this->assertDebuggingCalled();
+    }
+
     public function test_guest_is_never_allowed(): void {
         global $CFG;
         $this->resetAfterTest();

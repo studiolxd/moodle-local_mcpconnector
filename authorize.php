@@ -59,20 +59,48 @@ $state = required_param('state', PARAM_RAW);
 $confirm = optional_param('confirm', 0, PARAM_BOOL);
 $deny = optional_param('deny', '', PARAM_RAW);
 
-// The guest account is shared by every anonymous visitor: never hand it a token.
-if (isguestuser()) {
-    throw new moodle_exception('authorize_error_guest', 'local_mcpconnector');
-}
-
-// Verify the panel-signed state (authenticity + not expired).
+// Verify the panel-signed state (authenticity + not expired). An invalid one
+// has nothing waiting on the panel's side: our own error page is the answer.
 $panelsecret = panel::secret();
 if ($panelsecret === '' || !oauth::verify_state($state, $panelsecret)) {
     throw new moodle_exception('authorize_error_invalid_state', 'local_mcpconnector');
 }
 
+// Ends the request without a token: the panel answers the MCP client at once
+// and hands back where to send the browser. If the panel cannot be told, our own
+// message stands ($errorcode, or the site home for a cancel) and the handshake
+// simply expires on its side.
+$refuse = static function (string $state, string $reason, string $errorcode): void {
+    $callback = oauth::deny($state, $reason);
+    if ($callback !== null) {
+        redirect(new moodle_url($callback));
+    }
+    if ($errorcode === '') {
+        redirect(
+            new moodle_url('/'),
+            get_string('authorize_denied', 'local_mcpconnector'),
+            null,
+            \core\output\notification::NOTIFY_INFO
+        );
+    }
+    throw new moodle_exception($errorcode, 'local_mcpconnector');
+};
+
+// The guest account is shared by every anonymous visitor: never hand it a token.
+if (isguestuser()) {
+    $refuse($state, 'guest', 'authorize_error_guest');
+}
+
 $userid = (int) $USER->id;
 // Works out the service only; the auto-sync, if it applies, waits for consent.
-[$shortname, $roles] = oauth::service_for_user($userid, false);
+try {
+    [$shortname, $roles] = oauth::service_for_user($userid, false);
+} catch (moodle_exception $e) {
+    if (!in_array($e->errorcode, ['authorize_error_not_assigned', 'authorize_error_not_eligible'], true)) {
+        throw $e;
+    }
+    $refuse($state, 'no_access', $e->errorcode);
+}
 $idmap = services::id_map();
 $serviceid = isset($idmap[$shortname]) ? (int) $idmap[$shortname] : 0;
 if ($serviceid <= 0) {
@@ -81,12 +109,7 @@ if ($serviceid <= 0) {
 
 if ($deny !== '') {
     require_sesskey();
-    redirect(
-        new moodle_url('/'),
-        get_string('authorize_denied', 'local_mcpconnector'),
-        null,
-        \core\output\notification::NOTIFY_INFO
-    );
+    $refuse($state, 'cancelled', '');
 }
 
 if (!$confirm) {
