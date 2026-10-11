@@ -123,7 +123,10 @@ final class update_grade_item extends external_api {
 
         $gradeitem = \grade_item::fetch(['id' => $itemid, 'courseid' => $course->id]);
         if (!$gradeitem) {
-            \local_mcpconnector\local\reject::because("grade item {$itemid} not found in course {$course->id}");
+            \local_mcpconnector\local\reject::because(
+                'error_gradeitemnotincourse',
+                (object) ['id' => $itemid, 'courseid' => $course->id]
+            );
         }
 
         if ($grademax !== null) {
@@ -135,7 +138,7 @@ final class update_grade_item extends external_api {
         }
         if ($weight !== null) {
             if ($weight < 0 || $weight > 100) {
-                \local_mcpconnector\local\reject::because('weight must be a 0-100 percentage');
+                \local_mcpconnector\local\reject::because('error_weightrange');
             }
             // The grader setup form shows the percentage and stores /100.
             $gradeitem->aggregationcoef2 = $weight / 100;
@@ -146,7 +149,10 @@ final class update_grade_item extends external_api {
         if ($categoryid !== null) {
             $category = \grade_category::fetch(['id' => $categoryid, 'courseid' => $course->id]);
             if (!$category) {
-                \local_mcpconnector\local\reject::because("grade category {$categoryid} not found in course {$course->id}");
+                \local_mcpconnector\local\reject::because(
+                    'error_gradecategorynotincourse',
+                    (object) ['id' => $categoryid, 'courseid' => $course->id]
+                );
             }
             $gradeitem->set_parent($categoryid);
         }
@@ -160,8 +166,10 @@ final class update_grade_item extends external_api {
         $warning = '';
         $final = \grade_item::fetch(['id' => $itemid, 'courseid' => $course->id]);
         if ($final && (float) $final->gradepass > (float) $final->grademax) {
-            $warning = "gradepass ({$final->gradepass}) is above grademax ({$final->grademax}); "
-                . 'set a coherent gradepass with this same tool';
+            $warning = get_string('warning_gradepassabovemax', 'local_mcpconnector', (object) [
+                'gradepass' => $final->gradepass,
+                'grademax' => $final->grademax,
+            ]);
         }
 
         return ['success' => true, 'itemid' => (int) $gradeitem->id, 'warning' => $warning];
@@ -184,18 +192,15 @@ final class update_grade_item extends external_api {
      */
     private static function apply_grademax(\grade_item $gradeitem, float $grademax, int $courseid): \grade_item {
         if ($grademax <= 0) {
-            \local_mcpconnector\local\reject::because('grademax must be greater than 0');
+            \local_mcpconnector\local\reject::because('error_grademaxpositive');
         }
 
         if ($gradeitem->itemtype === 'mod') {
             if ($gradeitem->itemmodule !== 'quiz') {
-                \local_mcpconnector\local\reject::because(
-                    "grademax is supported for quiz module items only (this item belongs to "
-                    . "mod_{$gradeitem->itemmodule}); change that activity's own grade setting instead"
-                );
+                \local_mcpconnector\local\reject::because('error_grademaxquizonly', $gradeitem->itemmodule);
             }
             if (!class_exists('\mod_quiz\quiz_settings')) {
-                \local_mcpconnector\local\reject::because('changing the quiz maximum grade requires Moodle 4.2 or later');
+                \local_mcpconnector\local\reject::because('error_quizgrademaxrequires42');
             }
             $quizsettings = \mod_quiz\quiz_settings::create((int) $gradeitem->iteminstance);
             $quizsettings->get_grade_calculator()->update_quiz_maximum_grade($grademax);
@@ -204,9 +209,7 @@ final class update_grade_item extends external_api {
         }
 
         if (!in_array($gradeitem->itemtype, ['manual', 'category', 'course'], true)) {
-            \local_mcpconnector\local\reject::because(
-                "grademax is not supported on '{$gradeitem->itemtype}' items"
-            );
+            \local_mcpconnector\local\reject::because('error_grademaxitemtype', $gradeitem->itemtype);
         }
         $gradeitem->grademax = $grademax;
         return $gradeitem;

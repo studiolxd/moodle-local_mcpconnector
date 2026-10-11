@@ -33,6 +33,12 @@ use core_external\external_value;
  * full desired criteria set each time. Enables course completion tracking if
  * it was off.
  *
+ * Like the form, criteria are LOCKED once any learner has course-completion
+ * data: the call is rejected unless the caller passes unlock=true, which —
+ * like the form's "Unlock criteria and delete existing completion data"
+ * button — deletes that data first. Everything is written in one
+ * transaction, so a failure never leaves the course without criteria.
+ *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -70,6 +76,13 @@ final class set_course_completion extends external_api {
                 VALUE_DEFAULT,
                 'all'
             ),
+            'unlock' => new external_value(
+                PARAM_BOOL,
+                'Required when learners already have course-completion data (criteria locked): '
+                . 'true deletes that data and replaces the criteria, like the form\'s unlock button',
+                VALUE_DEFAULT,
+                false
+            ),
         ]);
     }
 
@@ -81,6 +94,7 @@ final class set_course_completion extends external_api {
      * @param float|null $gradepass
      * @param string $overallaggregation
      * @param string $activityaggregation
+     * @param bool $unlock
      * @return array
      */
     public static function execute(
@@ -88,7 +102,8 @@ final class set_course_completion extends external_api {
         array $cmids = [],
         ?float $gradepass = null,
         string $overallaggregation = 'all',
-        string $activityaggregation = 'all'
+        string $activityaggregation = 'all',
+        bool $unlock = false
     ): array {
         global $CFG, $DB;
 
@@ -104,17 +119,19 @@ final class set_course_completion extends external_api {
             'gradepass' => $gradepass,
             'overallaggregation' => $overallaggregation,
             'activityaggregation' => $activityaggregation,
+            'unlock' => $unlock,
         ] = self::validate_parameters(self::execute_parameters(), [
             'courseid' => $courseid,
             'cmids' => $cmids,
             'gradepass' => $gradepass,
             'overallaggregation' => $overallaggregation,
             'activityaggregation' => $activityaggregation,
+            'unlock' => $unlock,
         ]);
 
         $aggmap = ['all' => COMPLETION_AGGREGATION_ALL, 'any' => COMPLETION_AGGREGATION_ANY];
         if (!isset($aggmap[$overallaggregation]) || !isset($aggmap[$activityaggregation])) {
-            \local_mcpconnector\local\reject::because("aggregation must be 'all' or 'any'");
+            \local_mcpconnector\local\reject::because('error_completionaggregation');
         }
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
@@ -124,19 +141,7 @@ final class set_course_completion extends external_api {
         require_capability('moodle/course:update', $coursecontext);
 
         if (empty($CFG->enablecompletion)) {
-            throw new \moodle_exception(
-                'completionnotenabled',
-                'completion',
-                '',
-                null,
-                'completion tracking is disabled site-wide (Site administration > Advanced features)'
-            );
-        }
-
-        // Course-level completion tracking must be on for criteria to apply.
-        if (empty($course->enablecompletion)) {
-            update_course((object) ['id' => $course->id, 'enablecompletion' => 1]);
-            $course = $DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST);
+            \local_mcpconnector\local\reject::because('error_sitecompletiondisabled');
         }
 
         // Resolve the activity set: explicit cmids, or every tracked activity.
@@ -152,25 +157,43 @@ final class set_course_completion extends external_api {
             foreach ($cmids as $cmid) {
                 $cm = $DB->get_record('course_modules', ['id' => $cmid], '*', MUST_EXIST);
                 if ((int) $cm->course !== (int) $course->id) {
-                    \local_mcpconnector\local\reject::because("cmid {$cmid} is not in course {$course->id}");
+                    \local_mcpconnector\local\reject::because(
+                        'error_cmnotincourse',
+                        (object) ['cmid' => $cmid, 'courseid' => $course->id]
+                    );
                 }
                 if ((int) $cm->completion === COMPLETION_TRACKING_NONE) {
-                    \local_mcpconnector\local\reject::because(
-                        "cmid {$cmid} has no completion tracking configured — "
-                        . 'set it first with local_mcpconnector_update_module'
-                    );
+                    \local_mcpconnector\local\reject::because('error_cmnocompletion', $cmid);
                 }
             }
         }
         if ($cmids === [] && $gradepass === null) {
-            \local_mcpconnector\local\reject::because(
-                'nothing to require: no tracked activities in the course and no gradepass given'
-            );
+            \local_mcpconnector\local\reject::because('error_completionnothingtorequire');
+        }
+
+        // Locked criteria (learners already have course-completion data): the
+        // form refuses to change them until the user explicitly unlocks,
+        // which deletes that data (course/completion.php, settingsunlock).
+        $completion = new \completion_info($course);
+        if ($completion->is_course_locked() && !$unlock) {
+            \local_mcpconnector\local\reject::because('error_completionlocked', $course->id);
+        }
+
+        $transaction = $DB->start_delegated_transaction();
+
+        // Course-level completion tracking must be on for criteria to apply.
+        if (empty($course->enablecompletion)) {
+            update_course((object) ['id' => $course->id, 'enablecompletion' => 1]);
+            $course = $DB->get_record('course', ['id' => $course->id], '*', MUST_EXIST);
+            $completion = new \completion_info($course);
+        }
+
+        if ($unlock) {
+            $completion->delete_course_completion_data();
         }
 
         // Mirror course/completion.php's save sequence (it clears ALL previous
         // criteria — and users' course-completion progress — before recreating).
-        $completion = new \completion_info($course);
         $completion->clear_criteria(false);
 
         $data = new \stdClass();
@@ -214,6 +237,8 @@ final class set_course_completion extends external_api {
             'courseid' => $course->id,
             'context' => $coursecontext,
         ])->trigger();
+
+        $transaction->allow_commit();
 
         return [
             'activities' => count($cmids),

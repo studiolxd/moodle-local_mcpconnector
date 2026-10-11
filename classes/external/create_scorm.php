@@ -241,9 +241,11 @@ final class create_scorm extends external_api {
         ];
         foreach ($checks as $key => $allowed) {
             if ($s[$key] !== null && !in_array($s[$key], $allowed, true)) {
-                \local_mcpconnector\local\reject::because(
-                    "{$key} must be one of: " . implode(', ', $allowed) . " (got '{$s[$key]}')"
-                );
+                \local_mcpconnector\local\reject::because('error_settingnotallowed', (object) [
+                    'name' => $key,
+                    'allowed' => implode(', ', $allowed),
+                    'value' => $s[$key],
+                ]);
             }
         }
     }
@@ -412,7 +414,7 @@ final class create_scorm extends external_api {
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/course:manageactivities', $coursecontext);
+        create_module::require_can_add($course, 'scorm', $sectionnum);
 
         self::validate_settings($args);
 

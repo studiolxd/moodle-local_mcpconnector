@@ -195,12 +195,10 @@ class create_module extends external_api {
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/course:manageactivities', $coursecontext);
+        self::require_can_add($course, $modname, $sectionnum);
 
         if (($externalurl !== null || $display !== null) && $modname !== 'url') {
-            \local_mcpconnector\local\reject::because(
-                "externalurl/display are only for mod_url (got '{$modname}')"
-            );
+            \local_mcpconnector\local\reject::because('error_urlonlyparams', $modname);
         }
         if ($modname === 'url') {
             // A url resource without a destination is useless — require it.
@@ -209,9 +207,7 @@ class create_module extends external_api {
                 $externalurl === '' || !preg_match('~^https?://~i', $externalurl)
                     || clean_param($externalurl, PARAM_URL) !== $externalurl
             ) {
-                \local_mcpconnector\local\reject::because(
-                    'externalurl must be a valid http(s) URL (required for mod_url)'
-                );
+                \local_mcpconnector\local\reject::because('error_externalurlinvalid');
             }
         }
 
@@ -228,6 +224,54 @@ class create_module extends external_api {
             'cmid' => (int) $created->coursemodule,
             'instanceid' => (int) $created->instance,
         ];
+    }
+
+    /**
+     * Permission and sanity checks every creator runs BEFORE doing any work
+     * (downloads, parsing): the ones core runs before the "add an activity"
+     * form — manageactivities, mod/X:addinstance and the module being enabled
+     * (course_allowed_module) — plus a bound on the section number: a missing
+     * section is created together with every section before it
+     * (course_create_sections_if_missing), so an absurd number would create
+     * thousands of sections.
+     *
+     * @param \stdClass $course
+     * @param string $modname
+     * @param int $sectionnum
+     */
+    public static function require_can_add(\stdClass $course, string $modname, int $sectionnum): void {
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/course/lib.php');
+
+        $coursecontext = \context_course::instance($course->id);
+        require_capability('moodle/course:manageactivities', $coursecontext);
+
+        $module = $DB->get_record('modules', ['name' => $modname], 'id, visible');
+        if (!$module) {
+            \local_mcpconnector\local\reject::because('error_unknownmodule', $modname);
+        }
+        // Disabled site-wide: modules.visible is what "Manage activities"
+        // (plugininfo\mod::enable_plugin) toggles, on every supported release.
+        if (empty($module->visible)) {
+            \local_mcpconnector\local\reject::because('error_moduledisabled', $modname);
+        }
+        if (!course_allowed_module($course, $modname)) {
+            // No mod/X:addinstance in this course: the standard capability error.
+            require_capability('mod/' . $modname . ':addinstance', $coursecontext);
+        }
+
+        // Existing sections are always fine (delegated sections such as
+        // subsections may legitimately sit above the limit); new ones must
+        // stay within the site's maximum number of sections.
+        $maxsections = (int) (get_config('moodlecourse', 'maxsections') ?: 52);
+        $exists = $DB->record_exists('course_sections', ['course' => $course->id, 'section' => $sectionnum]);
+        if ($sectionnum < 0 || ($sectionnum > $maxsections && !$exists)) {
+            \local_mcpconnector\local\reject::because(
+                'error_sectionnumoutofrange',
+                (object) ['sectionnum' => $sectionnum, 'max' => $maxsections]
+            );
+        }
     }
 
     /**
@@ -251,10 +295,14 @@ class create_module extends external_api {
         int $visible,
         array $extra = []
     ): \stdClass {
-        global $DB, $PAGE;
+        global $CFG, $PAGE;
 
-        $module = $DB->get_record('modules', ['name' => $modname], '*', MUST_EXIST);
-        course_create_sections_if_missing($course, $sectionnum);
+        require_once($CFG->dirroot . '/course/modlib.php');
+
+        self::require_can_add($course, $modname, $sectionnum);
+        // Core's own pre-add check (course/modlib.php): capabilities, module
+        // enabled, and the target section created if it is missing.
+        [$module] = can_add_moduleinfo($course, $modname, $sectionnum);
 
         $coursecontext = \context_course::instance($course->id);
         $PAGE->set_context($coursecontext);

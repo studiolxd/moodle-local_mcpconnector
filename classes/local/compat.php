@@ -38,10 +38,7 @@ final class compat {
      */
     public static function require_question_bank(string $tool): void {
         if (!class_exists('\core_question\local\bank\question_bank_helper')) {
-            reject::because(
-                "{$tool} requires Moodle 5.0 or later (question banks are course "
-                . 'modules from 5.0; this site runs an older release)'
-            );
+            reject::because('error_requiresqbankmodel', $tool);
         }
     }
 
@@ -52,7 +49,7 @@ final class compat {
      */
     public static function require_category_manager(string $tool): void {
         if (!class_exists('\core_question\category_manager')) {
-            reject::because("{$tool} requires Moodle 4.5 or later (this site runs an older release)");
+            reject::because('error_requirescategorymanager', $tool);
         }
     }
 }

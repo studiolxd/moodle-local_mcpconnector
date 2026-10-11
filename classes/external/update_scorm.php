@@ -179,9 +179,7 @@ final class update_scorm extends external_api {
                 }
             }
             if (!$touchesany) {
-                \local_mcpconnector\local\reject::because(
-                    'nothing to update — pass packageurl and/or at least one setting'
-                );
+                \local_mcpconnector\local\reject::because('error_scormnothingtoupdate');
             }
         }
 

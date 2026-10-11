@@ -87,7 +87,7 @@ final class create_scale extends external_api {
 
         $items = array_map('trim', explode(',', $scale));
         if (count(array_filter($items, 'strlen')) < 2) {
-            \local_mcpconnector\local\reject::because('scale must have at least 2 comma-separated values (worst first)');
+            \local_mcpconnector\local\reject::because('error_scaletooshort');
         }
 
         // Idempotent: reuse an existing same-named scale in this course.

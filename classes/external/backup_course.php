@@ -88,8 +88,7 @@ final class backup_course extends external_api {
         }
 
         if (stripos($uploadurl, 'https://') !== 0) {
-            \local_mcpconnector\local\reject::because('uploadurl must be an https:// URL '
-                . '(mint one with moodle_request_file_upload)');
+            \local_mcpconnector\local\reject::because('error_uploadurlhttps');
         }
 
         [$mbzpath, $filename] = self::create_mbz($course->id, (bool) $includeusers);
@@ -131,15 +130,16 @@ final class backup_course extends external_api {
         try {
             $plan = $bc->get_plan();
             // Content-only by default: user data multiplies the size and is
-            // rarely wanted for cloning/migration.
-            foreach (['users', 'role_assignments', 'comments', 'userscompletion', 'logs', 'grade_histories'] as $name) {
-                if ($plan->setting_exists($name)) {
-                    $plan->get_setting($name)->set_value($includeusers ? 1 : 0);
-                }
+            // rarely wanted for cloning/migration. Only settings the user may
+            // change are touched: backup_check locks the user-data ones by
+            // PERMISSION for anyone without backup:userinfo/backup:anonymise
+            // (already forced to the safe value), admins can lock them by
+            // CONFIG, and set_value() on a locked setting throws.
+            $settings = ['users', 'role_assignments', 'comments', 'userscompletion', 'logs', 'grade_histories'];
+            foreach ($settings as $name) {
+                self::set_if_unlocked($plan, $name, $includeusers ? 1 : 0);
             }
-            if ($plan->setting_exists('anonymize')) {
-                $plan->get_setting('anonymize')->set_value(0);
-            }
+            self::set_if_unlocked($plan, 'anonymize', 0);
             $filename = \backup_plan_dbops::get_default_backup_filename(
                 \backup::FORMAT_MOODLE,
                 \backup::TYPE_1COURSE,
@@ -155,7 +155,7 @@ final class backup_course extends external_api {
             $results = $bc->get_results();
             $file = $results['backup_destination'] ?? null;
             if (!$file) {
-                \local_mcpconnector\local\reject::because('the backup produced no file');
+                \local_mcpconnector\local\reject::because('error_backupnofile');
             }
 
             $mbzpath = tempnam(make_temp_directory('mcpconnector'), 'mbz');
@@ -164,6 +164,23 @@ final class backup_course extends external_api {
             return [$mbzpath, $filename];
         } finally {
             $bc->destroy();
+        }
+    }
+
+    /**
+     * Sets a plan setting when it exists and is not locked.
+     *
+     * @param \backup_plan $plan
+     * @param string $name Setting name.
+     * @param mixed $value
+     */
+    private static function set_if_unlocked(\backup_plan $plan, string $name, $value): void {
+        if (!$plan->setting_exists($name)) {
+            return;
+        }
+        $setting = $plan->get_setting($name);
+        if ($setting->get_status() == \base_setting::NOT_LOCKED) {
+            $setting->set_value($value);
         }
     }
 

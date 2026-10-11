@@ -28,6 +28,7 @@ use local_mcpconnector\external\update_module;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\update_module
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(update_module::class)]
 final class update_module_test extends \advanced_testcase {
     /**
      * Creates a course with completion enabled and one module in it.
@@ -203,7 +204,7 @@ final class update_module_test extends \advanced_testcase {
         [, $scorm] = $this->course_with('scorm');
 
         $this->expectException(\moodle_exception::class);
-        $this->expectExceptionMessageMatches("/must be 'passed', 'completed'/");
+        $this->expectExceptionMessageMatches('/must be "passed", "completed"/');
         update_module::execute(cmid: (int) $scorm->cmid, completionscormstatus: 'finished');
     }
 
@@ -266,5 +267,97 @@ final class update_module_test extends \advanced_testcase {
 
         $this->expectException(\required_capability_exception::class);
         update_module::execute(cmid: (int) $forum->cmid, name: 'Renamed');
+    }
+
+    /**
+     * A course with a forum and an editing teacher who may NOT show/hide
+     * activities (moodle/course:activityvisibility prohibited).
+     *
+     * @return array{0: \stdClass, 1: \stdClass} The course and the forum.
+     */
+    private function course_without_visibility_rights(): array {
+        global $DB;
+        [$course, $forum] = $this->course_with('forum');
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'editingteacher'], MUST_EXIST);
+        assign_capability(
+            'moodle/course:activityvisibility',
+            CAP_PROHIBIT,
+            $roleid,
+            \context_course::instance($course->id)->id,
+            true
+        );
+        $this->setUser($teacher);
+
+        return [$course, $forum];
+    }
+
+    public function test_hiding_needs_the_activityvisibility_capability(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [, $forum] = $this->course_without_visibility_rights();
+
+        try {
+            update_module::execute(cmid: (int) $forum->cmid, visible: 0);
+            $this->fail('the module was hidden without moodle/course:activityvisibility');
+        } catch (\required_capability_exception $e) {
+            $this->assertSame(1, (int) $DB->get_field('course_modules', 'visible', ['id' => $forum->cmid]));
+        }
+
+        // The full path checks it too (update_moduleinfo would just skip it).
+        $this->expectException(\required_capability_exception::class);
+        update_module::execute(cmid: (int) $forum->cmid, intro: '<p>x</p>', visible: 0);
+    }
+
+    public function test_an_unchanged_visibility_needs_no_extra_capability(): void {
+        global $DB;
+        $this->resetAfterTest();
+        [, $forum] = $this->course_without_visibility_rights();
+
+        $result = update_module::execute(cmid: (int) $forum->cmid, name: 'Renombrado', visible: 1);
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('Renombrado', $DB->get_field('forum', 'name', ['id' => $forum->id]));
+    }
+
+    public function test_an_idnumber_already_used_in_the_course_is_refused(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        [$course, $forum] = $this->course_with('forum');
+        $other = $this->getDataGenerator()->create_module('forum', ['course' => $course->id, 'idnumber' => 'DUP-1']);
+
+        try {
+            update_module::execute(cmid: (int) $forum->cmid, idnumber: 'DUP-1');
+            $this->fail('a duplicate ID number was accepted');
+        } catch (\moodle_exception $e) {
+            $this->assertMatchesRegularExpression('/already used in course/', $e->getMessage());
+        }
+        $this->assertSame('', (string) $DB->get_field('course_modules', 'idnumber', ['id' => $forum->cmid]));
+
+        // Its own current ID number is of course still fine.
+        $result = update_module::execute(cmid: (int) $other->cmid, idnumber: 'DUP-1', name: 'Mismo');
+        $this->assertTrue($result['success']);
+    }
+
+    public function test_updating_an_assignment_keeps_its_multiple_marking(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        if (!$DB->get_manager()->field_exists('assign', 'markercount')) {
+            $this->markTestSkipped('multiple marking exists from Moodle 5.2');
+        }
+        [, $assign] = $this->course_with('assign');
+        $DB->update_record('assign', (object) [
+            'id' => $assign->id,
+            'markercount' => 2,
+            'multimarkmethod' => 'average',
+        ]);
+
+        update_module::execute(cmid: (int) $assign->cmid, intro: '<p>Nueva descripción</p>');
+
+        $record = $DB->get_record('assign', ['id' => $assign->id], '*', MUST_EXIST);
+        $this->assertSame(2, (int) $record->markercount);
+        $this->assertSame('average', $record->multimarkmethod);
     }
 }

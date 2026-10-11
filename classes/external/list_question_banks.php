@@ -64,44 +64,70 @@ final class list_question_banks extends external_api {
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/question:viewall', $coursecontext);
 
         \local_mcpconnector\local\compat::require_question_bank('local_mcpconnector_list_question_banks');
 
-        $banks = [];
+        // Candidate banks, then the ones this user may see: since 5.0 the
+        // question capabilities live on each bank's MODULE context, where a
+        // role override can deny one bank while the course allows the rest.
         $modinfo = get_fast_modinfo($course);
+        \context_helper::preload_course($course->id);
         $bankmodname = \core_question\local\bank\question_bank_helper::get_default_question_bank_activity_name();
+        $cms = [];
         foreach ([$bankmodname, 'quiz'] as $modname) {
             foreach ($modinfo->get_instances_of($modname) as $cm) {
-                $context = \context_module::instance($cm->id);
-                $categories = [];
-                $records = $DB->get_records_select(
-                    'question_categories',
-                    'contextid = ? AND parent <> 0',
-                    [$context->id],
-                    'id'
-                );
-                foreach ($records as $cat) {
-                    $categories[] = [
-                        'id' => (int) $cat->id,
-                        'name' => $cat->name,
-                        'questioncount' => (int) $DB->count_records(
-                            'question_bank_entries',
-                            ['questioncategoryid' => $cat->id]
-                        ),
-                    ];
+                if (has_capability('moodle/question:viewall', \context_module::instance($cm->id))) {
+                    $cms[] = $cm;
                 }
-                // Quiz banks with no categories yet are noise — skip them.
-                if ($modname === 'quiz' && $categories === []) {
-                    continue;
-                }
-                $banks[] = [
-                    'cmid' => (int) $cm->id,
-                    'name' => $cm->get_formatted_name(),
-                    'type' => $modname === 'quiz' ? 'quiz' : 'qbank',
-                    'categories' => $categories,
+            }
+        }
+        if ($cms === []) {
+            // Nothing visible: keep the plain capability error for users who
+            // have no question access in the course at all.
+            require_capability('moodle/question:viewall', $coursecontext);
+        }
+
+        // Every category of every bank, with its question count, in ONE query
+        // (instead of one per bank plus one count per category).
+        $bycm = [];
+        if ($cms !== []) {
+            [$insql, $params] = $DB->get_in_or_equal(
+                array_map(static fn($cm) => (int) $cm->id, $cms),
+                SQL_PARAMS_NAMED
+            );
+            $params['contextlevel'] = CONTEXT_MODULE;
+            $rows = $DB->get_records_sql(
+                "SELECT qc.id, qc.name, ctx.instanceid AS cmid, COUNT(qbe.id) AS questioncount
+                   FROM {question_categories} qc
+                   JOIN {context} ctx ON ctx.id = qc.contextid AND ctx.contextlevel = :contextlevel
+              LEFT JOIN {question_bank_entries} qbe ON qbe.questioncategoryid = qc.id
+                  WHERE ctx.instanceid {$insql} AND qc.parent <> 0
+               GROUP BY qc.id, qc.name, ctx.instanceid
+               ORDER BY qc.id",
+                $params
+            );
+            foreach ($rows as $row) {
+                $bycm[(int) $row->cmid][] = [
+                    'id' => (int) $row->id,
+                    'name' => $row->name,
+                    'questioncount' => (int) $row->questioncount,
                 ];
             }
+        }
+
+        $banks = [];
+        foreach ($cms as $cm) {
+            $categories = $bycm[(int) $cm->id] ?? [];
+            // Quiz banks with no categories yet are noise — skip them.
+            if ($cm->modname === 'quiz' && $categories === []) {
+                continue;
+            }
+            $banks[] = [
+                'cmid' => (int) $cm->id,
+                'name' => $cm->get_formatted_name(),
+                'type' => $cm->modname === 'quiz' ? 'quiz' : 'qbank',
+                'categories' => $categories,
+            ];
         }
 
         return ['banks' => $banks];

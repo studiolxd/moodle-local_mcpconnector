@@ -112,17 +112,21 @@ final class create_book extends external_api {
         ]);
 
         if ($chapters === []) {
-            \local_mcpconnector\local\reject::because('a book needs at least one chapter');
+            \local_mcpconnector\local\reject::because('error_booknochapters');
         }
         if (!empty($chapters[0]['subchapter'])) {
-            \local_mcpconnector\local\reject::because('the first chapter cannot be a subchapter');
+            \local_mcpconnector\local\reject::because('error_bookfirstsubchapter');
         }
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/course:manageactivities', $coursecontext);
+        create_module::require_can_add($course, 'book', $sectionnum);
+
+        // The module and its chapters land together or not at all: a book
+        // without its chapters would be a half-done result to clean up.
+        $transaction = $DB->start_delegated_transaction();
 
         $created = create_module::add($course, 'book', $sectionnum, $name, $intro, $visible, [
             'numbering' => $numbering,
@@ -149,6 +153,8 @@ final class create_book extends external_api {
             ]);
         }
         $DB->set_field('book', 'revision', 1, ['id' => (int) $created->instance]);
+
+        $transaction->allow_commit();
         rebuild_course_cache($course->id, true);
 
         return [

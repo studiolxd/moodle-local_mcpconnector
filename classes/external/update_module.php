@@ -214,39 +214,53 @@ final class update_module extends external_api {
         require_capability('moodle/course:manageactivities', $modcontext);
 
         if ($content !== null && $cm->modname !== 'page') {
-            \local_mcpconnector\local\reject::because(
-                "content is only supported for mod_page (got '{$cm->modname}'); "
-                . "a label's body is its intro"
-            );
+            \local_mcpconnector\local\reject::because('error_contentpageonly', $cm->modname);
         }
 
         $scormrules = $completionscormstatus !== null || $completionstatusallscos !== null;
         if ($scormrules && $cm->modname !== 'scorm') {
-            \local_mcpconnector\local\reject::because(
-                'completionscormstatus/completionstatusallscos are only for mod_scorm '
-                . "(got '{$cm->modname}')"
-            );
+            \local_mcpconnector\local\reject::because('error_scormrulesonly', $cm->modname);
         }
         $quizrules = $completionpassorattemptsexhausted !== null || $completionminattempts !== null;
         if ($quizrules && $cm->modname !== 'quiz') {
-            \local_mcpconnector\local\reject::because(
-                'completionpassorattemptsexhausted/completionminattempts are only for mod_quiz '
-                . "(got '{$cm->modname}')"
-            );
+            \local_mcpconnector\local\reject::because('error_quizrulesonly', $cm->modname);
         }
         if (
             $completionscormstatus !== null
                 && !in_array($completionscormstatus, ['passed', 'completed', 'passedorcompleted', 'none'], true)
         ) {
-            \local_mcpconnector\local\reject::because(
-                "completionscormstatus must be 'passed', 'completed', 'passedorcompleted' or 'none'"
-            );
+            \local_mcpconnector\local\reject::because('error_completionscormstatus');
+        }
+
+        // Showing/hiding is its own capability in core (the settings form
+        // drops the visibility field without it, update_moduleinfo skips it):
+        // require it only when the visibility actually changes.
+        if ($visible !== null && (int) (bool) $visible !== (int) $cm->visible) {
+            require_capability('moodle/course:activityvisibility', $modcontext);
+        }
+
+        // The ID number must stay unique in the course (course modules AND
+        // grade items) — the settings form's own validation.
+        if ($idnumber !== null) {
+            require_once($CFG->libdir . '/gradelib.php');
+            $gradeitem = \grade_item::fetch([
+                'itemtype' => 'mod',
+                'itemmodule' => $cm->modname,
+                'iteminstance' => $cm->instance,
+                'itemnumber' => 0,
+                'courseid' => $course->id,
+            ]);
+            if (!grade_verify_idnumber($idnumber, $course->id, $gradeitem ?: null, $cm)) {
+                \local_mcpconnector\local\reject::because(
+                    'error_idnumbertaken',
+                    (object) ['idnumber' => $idnumber, 'courseid' => $course->id]
+                );
+            }
         }
 
         if ($availability !== null) {
             if (empty($CFG->enableavailability)) {
-                \local_mcpconnector\local\reject::because('restricted access is disabled site-wide — '
-                    . 'enable the core setting enableavailability first (Site administration > Advanced features)');
+                \local_mcpconnector\local\reject::because('error_availabilitydisabled');
             }
             $availability = trim($availability);
             // Accept the JSON literal null as "remove", like the empty string.
@@ -259,14 +273,12 @@ final class update_module extends external_api {
                 // and core's own failure is an opaque coding_exception.
                 $decoded = json_decode($availability);
                 if (!is_object($decoded)) {
-                    \local_mcpconnector\local\reject::because('availability must be a JSON availability tree '
-                        . '(e.g. {"op":"&","c":[{"type":"completion","cm":123,"e":1}],"showc":[true]}) '
-                        . 'or an empty string to remove all restrictions');
+                    \local_mcpconnector\local\reject::because('error_availabilitynotjson');
                 }
                 try {
                     new \core_availability\tree($decoded);
                 } catch (\Throwable $e) {
-                    \local_mcpconnector\local\reject::because('invalid availability tree: ' . $e->getMessage());
+                    \local_mcpconnector\local\reject::because('error_availabilityinvalid', $e->getMessage());
                 }
             }
         }
@@ -283,8 +295,7 @@ final class update_module extends external_api {
         $touchescompletion = $completion !== null || $completionrules || $completionexpected !== null;
 
         if ($touchescompletion && empty($course->enablecompletion)) {
-            \local_mcpconnector\local\reject::because('the course has completion tracking disabled — enable it first '
-                . '(local_mcpconnector_set_course_completion does, or core_course_update_courses enablecompletion=1)');
+            \local_mcpconnector\local\reject::because('error_coursecompletiondisabled');
         }
 
         $needsfullupdate = $intro !== null || $introformat !== null
@@ -503,6 +514,12 @@ final class update_module extends external_api {
             $data->printlastmodified = $opts['printlastmodified'] ?? 1;
             $data->popupwidth = $opts['popupwidth'] ?? 620;
             $data->popupheight = $opts['popupheight'] ?? 450;
+        }
+
+        if ($cm->modname === 'assign') {
+            // Without this, Moodle 5.2+ resets multiple marking to a single
+            // marker on every save that does not come from the form.
+            update_assign::preserve_multimarking($data, $cm, $modcontext);
         }
 
         update_moduleinfo($cm, $data, $course, null);
