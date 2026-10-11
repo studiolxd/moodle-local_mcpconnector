@@ -368,7 +368,7 @@ $table->head = [
 $table->data = [];
 
 foreach ($rows as $row) {
-    $user = $row->user_id ? username_load_fields_from_object(new stdClass(), $row, 'user') : null;
+    $user = $row->user_id ? username_load_fields_from_object(new stdClass(), $row, 'user_') : null;
     $name = $user ? fullname($user) : '-';
 
     // Translate roles to human-friendly names.
