@@ -29,7 +29,7 @@ use core\task\scheduled_task;
 /**
  * Scheduled task to sync users and keys with the panel.
  */
-class sync_users extends scheduled_task {
+final class sync_users extends scheduled_task {
     /**
      * Returns the task name.
      *
@@ -54,10 +54,17 @@ class sync_users extends scheduled_task {
         try {
             $telemetry = local_mcpconnector_send_telemetry();
             if ($telemetry['ok'] && empty($telemetry['skipped'])) {
-                mtrace('Studio LXD: telemetry sent.');
+                mtrace('MCP Connector: telemetry sent.');
             }
         } catch (\Throwable $e) {
-            mtrace('Studio LXD: telemetry failed: ' . $e->getMessage());
+            mtrace('MCP Connector: telemetry failed: ' . $e->getMessage());
+        }
+
+        // Revoked rows are kept as an audit trail, but every rotation and
+        // renewal adds one: without a limit the table only ever grows.
+        $purged = local_mcpconnector_purge_old_revoked_keys();
+        if ($purged > 0) {
+            mtrace('MCP Connector: purged ' . $purged . ' revoked key record(s) older than a year.');
         }
 
         // Only provision to services whose per-service auto-sync flag is on. Passing the
@@ -67,11 +74,17 @@ class sync_users extends scheduled_task {
             return;
         }
 
-        $result = local_mcpconnector_sync_all_users(null, $enabledservices);
+        // A third of the 30-minute interval at most: a large site is covered
+        // over several runs (the position is remembered) instead of one run
+        // that overlaps the next.
+        $result = local_mcpconnector_sync_all_users(null, $enabledservices, 10 * MINSECS);
         if (!$result['ok']) {
-            mtrace('Studio LXD: sync skipped (invalid license).');
+            mtrace('MCP Connector: sync skipped (invalid license).');
             return;
         }
-        mtrace('Studio LXD: synced users: ' . $result['synced'] . ', revoked keys: ' . $result['revoked']);
+        mtrace('MCP Connector: checked ' . $result['checked'] . ' user(s), synced ' . $result['synced']
+            . ', revoked keys: ' . $result['revoked']
+            . ($result['complete'] ? '' : ' (time budget reached; the next run continues from here)')
+            . (!empty($result['first_error']) ? '; first error: ' . $result['first_error'] : '') . '.');
     }
 }

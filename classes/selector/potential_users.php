@@ -32,7 +32,7 @@ require_once($CFG->dirroot . '/user/selector/lib.php');
 /**
  * Selector for potential users.
  */
-class potential_users extends \user_selector_base {
+final class potential_users extends \user_selector_base {
     /** @var array */
     protected $options;
 
@@ -106,10 +106,18 @@ class potential_users extends \user_selector_base {
             }
         }
 
-        // Add role eligibility conditions.
-        // The 'admin' role is intentionally not filtered in SQL: site admins are defined in
-        // config, not by role assignment, so the caller filters admins in PHP instead.
-        if ($role === 'manager') {
+        // Role eligibility, all in SQL so the LIMIT below never cuts eligible
+        // users off (filtering after the query used to hide every admin beyond
+        // the first page of users sorted by name).
+        if ($role === 'admin') {
+            $admins = array_filter(array_map('intval', explode(',', (string) ($CFG->siteadmins ?? ''))));
+            if (empty($admins)) {
+                return [];
+            }
+            [$adminsql, $adminparams] = $DB->get_in_or_equal($admins, SQL_PARAMS_QM);
+            $wheres[] = "u.id $adminsql";
+            $sqlparams = array_merge($sqlparams, $adminparams);
+        } else if ($role === 'manager') {
             $systemcontext = \context_system::instance();
             $wheres[] = "EXISTS (
                 SELECT 1
@@ -139,26 +147,13 @@ class potential_users extends \user_selector_base {
         }
         // The 'user' role needs no extra filter beyond active user check (already in wheres).
 
-        // Select all user fields.
-        $sql = "SELECT u.*
+        // Only the fields the selector displays.
+        $sql = "SELECT " . $this->required_fields_sql('u') . "
                   FROM {user} u
                  WHERE " . implode(' AND ', $wheres) . "
               ORDER BY u.lastname, u.firstname";
 
-        // For admin, we must fetch potentially more and filter, or just accept that searching for non-admin returns nothing.
-        // Given 'admin' is special, let's keep it simple: if role is admin, we only really care about actual admins.
-        // Let's filter post-query for admin, but for others rely on SQL.
-        // Note: If we use get_records_sql with limit, we might miss admins if they are further down.
-        // But usually there are very few admins.
-        // Optimization: If role is admin, maybe ignore limit? Or fetch all admins first?
-        // Let's stick to standard flow but adding PHP verification for all roles just in case.
         $users = $DB->get_records_sql($sql, $sqlparams, 0, $limit);
-
-        foreach ($users as $id => $user) {
-            if (!local_mcpconnector_user_is_eligible_for_service((int) $user->id, $service)) {
-                unset($users[$id]);
-            }
-        }
 
         if (empty($users)) {
             return [];
@@ -175,7 +170,6 @@ class potential_users extends \user_selector_base {
     protected function get_options(): array {
         $options = parent::get_options();
         $options['service'] = $this->options['service'] ?? '';
-        $options['file'] = 'local/mcpconnector/classes/selector/potential_users.php';
         return $options;
     }
 }

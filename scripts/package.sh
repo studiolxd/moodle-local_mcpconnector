@@ -38,7 +38,7 @@ mkdir -p "$staging/local_mcpconnector"
 # el de moodle.org, al construirse después, al de esta misma versión (visto el
 # 2026-09-14 preparando la 1.3.0: el zip de la 1.2.0 publicado lleva dentro el
 # de la 1.1.0).
-excludes=(--exclude "TESTING.md" --exclude ".DS_Store" --exclude ".gitignore" --exclude ".github" --exclude "*.zip")
+excludes=(--exclude "TESTING.md" --exclude ".DS_Store" --exclude ".gitignore" --exclude ".gitattributes" --exclude ".github" --exclude "*.zip" --exclude ".claude" --exclude "AUDITORIA-*.md")
 if $moodleorg; then
   # Directory build: English only.
   excludes+=(--exclude "lang/es/")

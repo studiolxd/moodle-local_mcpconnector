@@ -82,11 +82,80 @@ if ($hassiteconfig || has_capability($managecap, context_system::instance())) {
         $managecap
     ));
 
-    // Settings.
-    $ADMIN->add('local_mcpconnector_category', new admin_externalpage(
-        'local_mcpconnector_settings',
-        get_string('tab_settings', 'local_mcpconnector'),
-        new moodle_url('/local/mcpconnector/settings_page.php'),
-        $managecap
-    ));
+    // Settings: a regular admin settings page, so changes are logged in the
+    // config changes report, appear in the admin search and get their defaults
+    // applied on install. It keeps core's moodle/site:config requirement: these
+    // switches decide who gets a key (administrators included).
+    $settings = new admin_settingpage('local_mcpconnector_settings', get_string('tab_settings', 'local_mcpconnector'));
+    if ($ADMIN->fulltree) {
+        $settings->add(new admin_setting_heading(
+            'local_mcpconnector/auto_sync_section',
+            get_string('auto_sync_section', 'local_mcpconnector'),
+            ''
+        ));
+        foreach (['admin', 'manager', 'editingteacher', 'teacher', 'student', 'user'] as $role) {
+            $settings->add(new admin_setting_configcheckbox(
+                'local_mcpconnector/auto_sync_' . $role,
+                get_string('auto_sync_' . $role, 'local_mcpconnector'),
+                get_string('auto_sync_' . $role . '_desc', 'local_mcpconnector'),
+                0
+            ));
+        }
+
+        $settings->add(new admin_setting_heading(
+            'local_mcpconnector/keys_section',
+            get_string('keys_section', 'local_mcpconnector'),
+            ''
+        ));
+        $settings->add(new admin_setting_configtext(
+            'local_mcpconnector/key_lifetime_days',
+            get_string('key_lifetime_days', 'local_mcpconnector'),
+            get_string('key_lifetime_days_desc', 'local_mcpconnector'),
+            0,
+            '/^\d+$/',
+            6
+        ));
+
+        $settings->add(new admin_setting_heading(
+            'local_mcpconnector/email_section',
+            get_string('email_section', 'local_mcpconnector'),
+            ''
+        ));
+        $settings->add(new admin_setting_configcheckbox(
+            'local_mcpconnector/auto_email',
+            get_string('auto_email', 'local_mcpconnector'),
+            get_string('auto_email_desc', 'local_mcpconnector'),
+            0
+        ));
+        $settings->add(new admin_setting_configtext(
+            'local_mcpconnector/email_subject',
+            get_string('email_subject', 'local_mcpconnector'),
+            get_string('email_subject_desc', 'local_mcpconnector'),
+            get_string('email_subject_default', 'local_mcpconnector'),
+            PARAM_TEXT
+        ));
+        // Plain-text template with {$a->...} placeholders, sent as plain text.
+        $settings->add(new admin_setting_configtextarea(
+            'local_mcpconnector/email_body',
+            get_string('email_body', 'local_mcpconnector'),
+            get_string('email_body_desc', 'local_mcpconnector'),
+            get_string('email_body_default', 'local_mcpconnector'),
+            PARAM_RAW,
+            '60',
+            '12'
+        ));
+
+        $settings->add(new admin_setting_heading(
+            'local_mcpconnector/telemetry_section',
+            get_string('telemetry_section', 'local_mcpconnector'),
+            ''
+        ));
+        $settings->add(new admin_setting_configcheckbox(
+            'local_mcpconnector/telemetry_enabled',
+            get_string('telemetry_enabled', 'local_mcpconnector'),
+            get_string('telemetry_enabled_desc', 'local_mcpconnector'),
+            0
+        ));
+    }
+    $ADMIN->add('local_mcpconnector_category', $settings);
 }

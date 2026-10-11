@@ -22,17 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// Load Moodle config. __DIR__ resolves symlinks, so the standard
-// '../../config.php' breaks when this plugin dir is symlinked into Moodle for
-// development. Resolve config.php via the web document root (the Moodle web root
-// in both the legacy and 5.x `public/` layouts); fall back to the relative path
-// for CLI / non-symlinked installs.
-require_once(
-    (!empty($_SERVER['DOCUMENT_ROOT'])
-        && is_file(rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'))
-        ? rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'
-        : __DIR__ . '/../../config.php'
-);
+require(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
@@ -84,6 +74,9 @@ if ($action === 'restore_service' && confirm_sesskey()) {
 // every service/token this plugin has created, but keeps the plugin's
 // license/panel connection intact so it can re-provision on its own).
 if ($action === 'deprovision' && confirm_sesskey()) {
+    // Revokes every key on the site, administrators' included.
+    require_capability('moodle/site:config', context_system::instance());
+
     if (!$confirm) {
         $continueurl = new moodle_url($PAGE->url, [
             'action' => 'deprovision',
@@ -103,6 +96,7 @@ if ($action === 'deprovision' && confirm_sesskey()) {
     }
 
     $result = local_mcpconnector_deprovision_resources('manual_deprovision');
+    \local_mcpconnector\event\services_deprovisioned::create(['context' => context_system::instance()])->trigger();
 
     if (!$result['panel']['ok']) {
         redirect(
@@ -129,7 +123,7 @@ echo $OUTPUT->header();
 
 local_mcpconnector_print_tabs('services');
 
-echo html_writer::tag('h3', get_string('services_heading', 'local_mcpconnector'));
+echo $OUTPUT->heading(get_string('services_heading', 'local_mcpconnector'), 2);
 
 $services = local_mcpconnector_get_service_definitions();
 $table = new html_table();
@@ -179,8 +173,7 @@ $deprovisionurl = new moodle_url('/local/mcpconnector/services.php', [
 ]);
 echo html_writer::div(
     $OUTPUT->single_button($deprovisionurl, get_string('deprovision', 'local_mcpconnector'), 'post'),
-    '',
-    ['style' => 'margin-top: 1.5rem;']
+    'mt-4'
 );
 echo html_writer::tag('p', get_string('deprovision_help', 'local_mcpconnector'));
 

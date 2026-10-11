@@ -20,7 +20,7 @@
  * These fill webservice gaps in Moodle core: there is no core function to
  * edit an activity's intro, to create a non-quick-create module (forum…), or
  * to create a SCORM from a package. They are added to the plugin's role-scoped
- * external services in db/service_functions.php.
+ * external services in classes/local/service_definitions.php.
  *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>

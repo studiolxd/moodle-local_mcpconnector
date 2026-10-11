@@ -98,6 +98,29 @@ final class panel_migration_test extends \advanced_testcase {
         $this->assertSame('', local_mcpconnector_panel_fingerprint());
     }
 
+    public function test_fingerprint_without_a_configured_panel_url_uses_the_default_panel(): void {
+        $this->resetAfterTest();
+        $user = $this->getDataGenerator()->create_user();
+
+        // Since 1.3.5 there is no panel URL field: the site talks to the default
+        // panel, and the fingerprint must still identify it (it used to be '',
+        // which switched panel-change detection off on every such site).
+        $old = $this->pair_with_panel('');
+        $this->assertSame(64, strlen($old));
+        $this->assertSame(
+            local_mcpconnector_panel_fingerprint(local_mcpconnector_api_base_url()),
+            $old
+        );
+
+        local_mcpconnector_note_panel_fingerprint();
+        $this->add_key((int) $user->id, $old);
+
+        // Re-pairing with another license on that default panel is a change.
+        $this->pair_with_panel('', 'lic-2');
+        $this->assertTrue(local_mcpconnector_note_panel_fingerprint());
+        $this->assertSame(1, local_mcpconnector_count_foreign_keys());
+    }
+
     public function test_panel_change_is_flagged_when_keys_are_live(): void {
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();

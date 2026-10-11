@@ -44,10 +44,8 @@ function xmldb_local_mcpconnector_install() {
     local_mcpconnector_ensure_services();
     local_mcpconnector_sync_all_service_functions();
 
+    // The rest of the settings get their defaults from settings.php.
     set_config('license_status', 'missing', 'local_mcpconnector');
-    set_config('auto_email', 0, 'local_mcpconnector');
-    set_config('email_subject', get_string('email_subject_default', 'local_mcpconnector'), 'local_mcpconnector');
-    set_config('email_body', get_string('email_body_default', 'local_mcpconnector'), 'local_mcpconnector');
 
     return true;
 }

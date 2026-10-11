@@ -33,7 +33,17 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$string['adminpage'] = 'Studio LXD';
+$string['authorize_allow'] = 'Allow';
+$string['authorize_denied'] = 'The MCP client was not authorised.';
+$string['authorize_deny'] = 'Cancel';
+$string['authorize_error_delivery'] = 'The MCP panel could not receive the authorisation. Try again in a few minutes.';
+$string['authorize_error_guest'] = 'Log in with your own account to connect an MCP client: the guest account cannot be used.';
+$string['authorize_error_invalid_state'] = 'This authorisation request is invalid or has expired. Start the connection again from your MCP client.';
+$string['authorize_error_no_service'] = 'The MCP service for your role is not set up on this site. Contact the site administrator.';
+$string['authorize_error_not_eligible'] = 'Your account is not allowed to use the MCP service.';
+$string['authorize_heading'] = 'Connect an MCP client';
+$string['authorize_intro'] = 'An MCP client (an AI assistant) is asking to access {$a->site} as {$a->name}, with the permissions of the role "{$a->role}".';
+$string['authorize_scope'] = 'If you allow it, the assistant will be able to read and change in Moodle whatever your account can, until the key is revoked. Only continue if you started this connection yourself.';
 $string['auto_email'] = 'Send MCP keys automatically by email';
 $string['auto_email_desc'] = 'When enabled, Studio LXD emails keys the first time they are created.';
 $string['auto_sync_admin'] = 'Auto-sync admins';
@@ -49,7 +59,6 @@ $string['auto_sync_teacher'] = 'Auto-sync teachers';
 $string['auto_sync_teacher_desc'] = 'Automatically sync when non-editing teacher role is assigned or removed.';
 $string['auto_sync_user'] = 'Auto-sync users';
 $string['auto_sync_user_desc'] = 'Automatically sync when a new user is created on the platform.';
-$string['changes_saved'] = 'Changes saved.';
 $string['chat_auth_broken'] = 'Authentication method "{$a}": Moodle reads that as a DISABLED account and refuses its token in EVERY web-service call, so the chat cannot talk to Moodle. Regenerate the identity to put it right.';
 $string['chat_auth_ok'] = 'Authentication method "{$a}": enabled, so web services accept its token. It still cannot log in — the account has no usable password.';
 $string['chat_check'] = 'Check now';
@@ -62,6 +71,7 @@ $string['chat_error_panel_error'] = 'The panel refused to register the key.';
 $string['chat_error_role_not_available'] = 'That role no longer exists on this site.';
 $string['chat_error_token_failed'] = 'The Moodle web-service token could not be created.';
 $string['chat_error_user_create_failed'] = 'The service account could not be created in Moodle. Check the site debug output for the reason.';
+$string['chat_error_username_taken'] = 'The username mcpconnector_chat is already taken by an account this plugin did not create, so it cannot be used as the chat identity. Rename or delete that account and try again.';
 $string['chat_heading'] = 'Chat identity';
 $string['chat_intro'] = 'The panel chat talks to Moodle through a service account of its own: a Moodle user that cannot log in, holds the role you choose here, and owns the token the assistant uses. Nothing is created until you ask for it below.';
 $string['chat_key_never_shown'] = 'The key is registered straight into the panel: it is never shown here, never emailed and never stored in Moodle.';
@@ -134,6 +144,14 @@ $string['email_subject'] = 'Email subject';
 $string['email_subject_default'] = 'Your LMS MCP access';
 $string['email_subject_desc'] = 'Subject line for the MCP key email.';
 $string['errordetail'] = '{$a}';
+$string['event_chat_identity_provisioned'] = 'Chat identity provisioned';
+$string['event_key_activated'] = 'MCP key reactivated';
+$string['event_key_regenerated'] = 'MCP key regenerated';
+$string['event_key_revoked'] = 'MCP key revoked';
+$string['event_key_suspended'] = 'MCP key suspended';
+$string['event_license_updated'] = 'MCP Connector license updated';
+$string['event_oauth_token_issued'] = 'MCP client authorised (OAuth)';
+$string['event_services_deprovisioned'] = 'MCP services deprovisioned';
 $string['existing_users'] = 'Existing users';
 $string['health_auto_sync'] = 'Auto-sync services';
 $string['health_heading'] = 'Connection health';
@@ -150,6 +168,7 @@ $string['health_telemetry_send'] = 'Send now';
 $string['health_telemetry_sent'] = 'Telemetry sent to the panel.';
 $string['health_versions'] = 'Versions';
 $string['invalidservice'] = 'Unknown service.';
+$string['key_action_for'] = '{$a->action} ({$a->user})';
 $string['key_activate'] = 'Activate';
 $string['key_activate_failed'] = 'Failed to activate key.';
 $string['key_activated'] = 'Key activated.';
@@ -195,6 +214,7 @@ $string['keys_status'] = 'Status';
 $string['keys_user'] = 'User';
 $string['license_admin_notice'] = 'MCP Connector needs a valid license to work. Configure it under {$a}.';
 $string['license_checked_at'] = 'Last checked: {$a}';
+$string['license_config_required'] = 'Changing the license or the panel secret requires the site configuration capability (moodle/site:config).';
 $string['license_empty'] = 'License key is required.';
 $string['license_error'] = 'License is incorrect or could not be verified.';
 $string['license_heading'] = 'License';
@@ -236,25 +256,25 @@ $string['panel_secret_help'] = 'Shared secret used to sign every request the plu
 $string['panel_secret_missing'] = 'The panel secret is not configured. Enter the license key and panel secret pair issued by your panel.';
 $string['panel_url'] = 'Panel URL';
 $string['pluginname'] = 'MCP Connector for Moodle';
-
-
 $string['potential_users'] = 'Potential users';
 $string['privacy:metadata:localkeys'] = 'MCP key metadata stored locally (never key values or tokens).';
+$string['privacy:metadata:localkeys:expiresat'] = 'When the key expires, if it has an expiry.';
 $string['privacy:metadata:localkeys:keylast4'] = 'The last 4 characters of the key, for identification.';
+$string['privacy:metadata:localkeys:panelfingerprint'] = 'A hash identifying the panel connection that issued the key.';
 $string['privacy:metadata:localkeys:panelkeyid'] = 'The panel-side identifier of the key.';
 $string['privacy:metadata:localkeys:roles'] = 'The Moodle roles the key may act with.';
 $string['privacy:metadata:localkeys:sentat'] = 'When the key was emailed to the user.';
 $string['privacy:metadata:localkeys:status'] = 'The key status (active, suspended or revoked).';
+$string['privacy:metadata:localkeys:timecreated'] = 'When the key was created.';
+$string['privacy:metadata:localkeys:timemodified'] = 'When the key record was last changed.';
 $string['privacy:metadata:localkeys:userid'] = 'The user the MCP key belongs to.';
-$string['privacy:metadata:moodlemcp'] = 'Data sent to the Studio LXD panel service to create and manage API keys.';
-$string['privacy:metadata:moodlemcp:email'] = 'The user email address, used when sending MCP keys.';
-$string['privacy:metadata:moodlemcp:firstname'] = 'The user first name, used in email templates.';
-$string['privacy:metadata:moodlemcp:lastname'] = 'The user last name, used in email templates.';
+$string['privacy:metadata:moodlemcp'] = 'Data sent to the MCP Connector panel (the Studio LXD service) to create and manage the user\'s MCP keys. With that key, the AI assistant the user connects can read and change in Moodle whatever the user\'s web-service token allows.';
+$string['privacy:metadata:moodlemcp:expiresat'] = 'When the key expires, if it has an expiry.';
+$string['privacy:metadata:moodlemcp:fullname'] = 'The user\'s full name and main role, used as the key\'s label in the panel.';
 $string['privacy:metadata:moodlemcp:roles'] = 'The user roles mapped to MCP services.';
-$string['privacy:metadata:moodlemcp:token'] = 'The web service token generated for the user.';
+$string['privacy:metadata:moodlemcp:token'] = 'The web service token generated for the user, which the panel uses to call Moodle on the user\'s behalf.';
 $string['privacy:metadata:moodlemcp:userid'] = 'The Moodle user ID.';
-
-
+$string['privacy:metadata:preference:optout'] = 'The MCP services an administrator removed the user from, so the automatic sync does not add them back.';
 $string['secret_keep_blank'] = 'Leave blank to keep the current value.';
 $string['service_edit_heading'] = 'Edit functions for service "{$a}"';
 $string['service_functions'] = 'Allowed functions';
@@ -270,7 +290,6 @@ $string['service_restore_failed'] = 'Unable to restore service baseline.';
 $string['service_restored'] = 'Service "{$a}" restored to baseline.';
 $string['service_updated'] = 'Service "{$a}" updated.';
 $string['services_created'] = '{$a} Studio LXD service(s) were created.';
-
 $string['services_heading'] = 'Services';
 $string['services_table_actions'] = 'Actions';
 $string['services_table_service'] = 'Service';
@@ -283,20 +302,10 @@ $string['tab_services'] = 'Services';
 $string['tab_settings'] = 'Settings';
 $string['tab_users'] = 'Users';
 $string['task_sync_users'] = 'Sync Studio LXD users';
-$string['taskfailed'] = 'Studio LXD task failed: {$a}';
+$string['taskfailed'] = 'MCP Connector task failed: {$a}';
 $string['telemetry_enabled'] = 'Send telemetry to the panel';
 $string['telemetry_enabled_desc'] = 'Opt-in: shares plugin/Moodle/PHP versions and key COUNTS with the panel about once a day (never personal data). Helps support diagnose issues proactively.';
 $string['telemetry_section'] = 'Telemetry';
-
-
-
-
-
-
-
-
-
-
 $string['users_add'] = 'Add';
 $string['users_add_failed_plural'] = '{$a} users could not be added.';
 $string['users_add_failed_singular'] = '1 user could not be added.';
@@ -305,6 +314,7 @@ $string['users_added_plural'] = '{$a} users added.';
 $string['users_added_singular'] = '1 user added.';
 $string['users_assigned'] = 'Assigned users';
 $string['users_available'] = 'Available users';
+$string['users_bulk_queued'] = '{$a} users will be processed in the background over the next few minutes (cron). Their keys are emailed as they are created.';
 $string['users_manage'] = 'Manage users';
 $string['users_remove'] = 'Remove';
 $string['users_removed_plural'] = '{$a} users removed.';

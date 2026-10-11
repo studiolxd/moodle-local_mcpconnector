@@ -22,11 +22,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
-// Include generated service function definitions.
-require_once(__DIR__ . '/db/service_functions.php');
-
 /**
  * Panel API timeout (seconds) for calls made from an interactive admin page.
  * Short on purpose: an admin waiting on a redirect must not stare at a blank
@@ -46,6 +41,18 @@ define('LOCAL_MCPCONNECTOR_PANEL_TIMEOUT_CLI', 15);
  * trips plus an email, so a large site would otherwise time the page out.
  */
 define('LOCAL_MCPCONNECTOR_REGENERATE_SYNC_MAX', 10);
+
+/**
+ * How many users an add/remove on the Users tab may process inside the request;
+ * above this the work goes to an ad-hoc task, for the same reason as above.
+ */
+define('LOCAL_MCPCONNECTOR_BULK_SYNC_MAX', 10);
+
+/**
+ * How many users one bulk-regeneration task handles before it queues the next
+ * batch: a task that dies half way must not re-mint (and re-email) everyone.
+ */
+define('LOCAL_MCPCONNECTOR_REGENERATE_BATCH', 50);
 
 /**
  * Returns the base URL for the Studio LXD panel API.
@@ -160,7 +167,14 @@ function local_mcpconnector_oauth_deliver_token(
     ]);
 }
 
-// Note: local_mcpconnector_get_service_definitions() is now defined in db/service_functions.php.
+/**
+ * Returns the MCP role services and their function whitelists.
+ *
+ * @return array<int,array{shortname:string,name:string,functions:string[]}>
+ */
+function local_mcpconnector_get_service_definitions(): array {
+    return \local_mcpconnector\local\service_definitions::get();
+}
 
 /**
  * Ensures the SLXD services exist (creates missing ones only).
@@ -173,8 +187,13 @@ function local_mcpconnector_ensure_services(): int {
     $created = 0;
     $now = time();
 
-    foreach (local_mcpconnector_get_service_definitions() as $service) {
-        if ($DB->record_exists('external_services', ['shortname' => $service['shortname']])) {
+    // One query for all of them: several entry points call this on every load.
+    $definitions = local_mcpconnector_get_service_definitions();
+    [$insql, $params] = $DB->get_in_or_equal(array_column($definitions, 'shortname'));
+    $existing = array_flip($DB->get_fieldset_select('external_services', 'shortname', "shortname {$insql}", $params));
+
+    foreach ($definitions as $service) {
+        if (isset($existing[$service['shortname']])) {
             continue;
         }
 
@@ -317,16 +336,21 @@ function local_mcpconnector_restore_service_baseline(string $shortname): bool {
 function local_mcpconnector_set_service_functions(int $serviceid, array $functions): void {
     global $DB;
 
-    $DB->delete_records('external_services_functions', ['externalserviceid' => $serviceid]);
-    foreach ($functions as $functionname) {
-        // Only add functions that exist in this Moodle installation.
-        if ($DB->record_exists('external_functions', ['name' => $functionname])) {
-            $sf = new stdClass();
-            $sf->externalserviceid = $serviceid;
-            $sf->functionname = $functionname;
-            $DB->insert_record('external_services_functions', $sf);
+    // Only add functions that exist in this Moodle installation: one query for
+    // the whole catalogue instead of one per function (the lists run to
+    // thousands of entries, and install/upgrade rewrite all of them).
+    $known = array_flip($DB->get_fieldset_select('external_functions', 'name', ''));
+    $records = [];
+    foreach (array_unique($functions) as $functionname) {
+        if (isset($known[$functionname])) {
+            $records[] = (object) ['externalserviceid' => $serviceid, 'functionname' => $functionname];
         }
     }
+
+    $transaction = $DB->start_delegated_transaction();
+    $DB->delete_records('external_services_functions', ['externalserviceid' => $serviceid]);
+    $DB->insert_records('external_services_functions', $records);
+    $transaction->allow_commit();
 }
 
 /**
@@ -359,6 +383,7 @@ function local_mcpconnector_add_missing_plugin_functions(): int {
     global $DB;
 
     $added = 0;
+    $known = array_flip($DB->get_fieldset_select('external_functions', 'name', ''));
     foreach (local_mcpconnector_get_service_definitions() as $definition) {
         $serviceid = $DB->get_field('external_services', 'id', ['shortname' => $definition['shortname']]);
         if (!$serviceid) {
@@ -375,7 +400,7 @@ function local_mcpconnector_add_missing_plugin_functions(): int {
                 continue;
             }
             // Only functions this Moodle knows, as in local_mcpconnector_set_service_functions().
-            if (!$DB->record_exists('external_functions', ['name' => $functionname])) {
+            if (!isset($known[$functionname])) {
                 continue;
             }
             $DB->insert_record('external_services_functions', (object) [
@@ -473,43 +498,83 @@ function local_mcpconnector_user_has_course_role(int $userid, array $shortnames)
  * @return string[]
  */
 function local_mcpconnector_get_effective_roles(int $userid): array {
-    $roles = [];
+    return local_mcpconnector_get_effective_roles_bulk([$userid])[$userid];
+}
 
-    if (is_siteadmin($userid)) {
-        $roles[] = 'admin';
+/**
+ * Calculates the effective role arrays of several users in one query.
+ *
+ * Same rules as one user at a time: 'admin' for site administrators,
+ * 'manager' for a manager role at system or course level, 'editingteacher',
+ * 'teacher' (teacher or noneditingteacher) and 'student' for those roles at
+ * course level, and 'user' for anyone without a course role.
+ *
+ * @param int[] $userids
+ * @return array<int,string[]> userid => roles, in priority order; every id is present.
+ */
+function local_mcpconnector_get_effective_roles_bulk(array $userids): array {
+    global $CFG, $DB;
+
+    $userids = array_values(array_unique(array_map('intval', $userids)));
+    if (empty($userids)) {
+        return [];
     }
 
-    // Check for manager role at system level OR course level.
-    if (
-        local_mcpconnector_user_has_system_role($userid, ['manager']) ||
-        local_mcpconnector_user_has_course_role($userid, ['manager'])
-    ) {
-        $roles[] = 'manager';
+    $found = array_fill_keys($userids, []);
+    $sql = "SELECT DISTINCT ra.userid, r.shortname, c.contextlevel
+              FROM {role_assignments} ra
+              JOIN {role} r ON r.id = ra.roleid
+              JOIN {context} c ON c.id = ra.contextid
+             WHERE ra.userid %s
+               AND r.shortname %s
+               AND c.contextlevel %s";
+    [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'u');
+    [$rolesql, $roleparams] = $DB->get_in_or_equal(
+        ['manager', 'editingteacher', 'teacher', 'noneditingteacher', 'student'],
+        SQL_PARAMS_NAMED,
+        'r'
+    );
+    [$levelsql, $levelparams] = $DB->get_in_or_equal([CONTEXT_SYSTEM, CONTEXT_COURSE], SQL_PARAMS_NAMED, 'l');
+    $rs = $DB->get_recordset_sql(
+        sprintf($sql, $usersql, $rolesql, $levelsql),
+        $userparams + $roleparams + $levelparams
+    );
+    foreach ($rs as $row) {
+        $level = (int) $row->contextlevel;
+        $role = null;
+        if ($row->shortname === 'manager') {
+            $role = 'manager';
+        } else if ($level === CONTEXT_COURSE) {
+            $role = $row->shortname === 'noneditingteacher' ? 'teacher' : $row->shortname;
+        }
+        if ($role !== null) {
+            $found[(int) $row->userid][$role] = true;
+        }
+    }
+    $rs->close();
+
+    $admins = array_map('intval', explode(',', (string) ($CFG->siteadmins ?? '')));
+    $result = [];
+    foreach ($userids as $userid) {
+        $roles = [];
+        if (in_array($userid, $admins, true)) {
+            $roles[] = 'admin';
+        }
+        foreach (['manager', 'editingteacher', 'teacher', 'student'] as $role) {
+            if (isset($found[$userid][$role])) {
+                $roles[] = $role;
+            }
+        }
+        $hascourserole = isset($found[$userid]['editingteacher'])
+            || isset($found[$userid]['teacher'])
+            || isset($found[$userid]['student']);
+        if (!$hascourserole) {
+            $roles[] = 'user';
+        }
+        $result[$userid] = $roles;
     }
 
-    $haseditingteacher = local_mcpconnector_user_has_course_role($userid, ['editingteacher']);
-    if ($haseditingteacher) {
-        $roles[] = 'editingteacher';
-    }
-
-    $hasnonediting = local_mcpconnector_user_has_course_role($userid, ['teacher', 'noneditingteacher']);
-    if ($hasnonediting) {
-        $roles[] = 'teacher';
-    }
-
-    if (local_mcpconnector_user_has_course_role($userid, ['student'])) {
-        $roles[] = 'student';
-    }
-
-    $hascourse = in_array('editingteacher', $roles, true) ||
-        in_array('teacher', $roles, true) ||
-        in_array('student', $roles, true);
-
-    if (!$hascourse) {
-        $roles[] = 'user';
-    }
-
-    return array_values(array_unique($roles));
+    return $result;
 }
 
 /**
@@ -601,6 +666,11 @@ function local_mcpconnector_get_service_display_name(string $service): string {
  * @return bool
  */
 function local_mcpconnector_user_is_eligible_for_service(int $userid, string $shortname): bool {
+    // The guest account is shared by every anonymous visitor: never eligible.
+    if (isguestuser($userid)) {
+        return false;
+    }
+
     $role = local_mcpconnector_role_from_service($shortname);
 
     switch ($role) {
@@ -1064,6 +1134,81 @@ function local_mcpconnector_delete_user_keys(int $userid): array {
 }
 
 /**
+ * Logs an administrator's action on a key row.
+ *
+ * @param string $event Event class name in \local_mcpconnector\event.
+ * @param stdClass $row The local_mcpconnector_keys row acted on.
+ * @return void
+ */
+function local_mcpconnector_trigger_key_event(string $event, stdClass $row): void {
+    $class = '\\local_mcpconnector\\event\\' . $event;
+    $data = [
+        'context' => context_system::instance(),
+        'relateduserid' => (int) $row->userid,
+    ];
+    if ($event !== 'key_regenerated') {
+        $data['objectid'] = (int) $row->id;
+    }
+    $class::create($data)->trigger();
+}
+
+/**
+ * Name of the user preference that keeps an administrator's revoke in force.
+ */
+define('LOCAL_MCPCONNECTOR_OPTOUT_PREF', 'local_mcpconnector_optout');
+
+/**
+ * Marks (or clears) a user as removed from MCP services by an administrator.
+ *
+ * Automatic provisioning (scheduled sync, role observers) never re-adds a user
+ * to a service carrying this mark; an explicit assignment from the Users tab
+ * clears it. Stored as a user preference: a comma-separated list of service
+ * shortnames, or '*' for every service (a revoked key).
+ *
+ * @param int $userid
+ * @param string|null $service Service shortname, or null for every service.
+ * @param bool $optout True to mark, false to clear.
+ * @return void
+ */
+function local_mcpconnector_set_user_optout(int $userid, ?string $service, bool $optout): void {
+    $current = local_mcpconnector_get_user_optouts($userid);
+
+    if ($service === null) {
+        $updated = $optout ? ['*'] : [];
+    } else if ($optout) {
+        $updated = in_array('*', $current, true) ? ['*'] : array_values(array_unique(array_merge($current, [$service])));
+    } else {
+        $updated = in_array('*', $current, true)
+            // Assigning one service lifts the blanket mark for that one only.
+            ? array_values(array_diff(
+                array_column(local_mcpconnector_get_service_definitions(), 'shortname'),
+                [$service]
+            ))
+            : array_values(array_diff($current, [$service]));
+    }
+
+    if ($updated === $current) {
+        return;
+    }
+    if (empty($updated)) {
+        unset_user_preference(LOCAL_MCPCONNECTOR_OPTOUT_PREF, $userid);
+    } else {
+        set_user_preference(LOCAL_MCPCONNECTOR_OPTOUT_PREF, implode(',', $updated), $userid);
+    }
+}
+
+/**
+ * The services an administrator removed this user from (see local_mcpconnector_set_user_optout()).
+ *
+ * @param int $userid
+ * @return string[] Service shortnames, or ['*'] for every service.
+ */
+function local_mcpconnector_get_user_optouts(int $userid): array {
+    $value = (string) get_user_preferences(LOCAL_MCPCONNECTOR_OPTOUT_PREF, '', $userid);
+    return $value === '' ? [] : explode(',', $value);
+}
+
+/**
  * Recalculates and updates the user's MCP key based on their remaining service assignments.
  *
  * Use this after removing a user from a service to ensure their key downgrades to
@@ -1211,10 +1356,17 @@ function local_mcpconnector_recalculate_user_key(int $userid): array {
 function local_mcpconnector_send_key_email(stdClass $user, string $mcpkey, string $mcpurl): bool {
     $subjecttemplate = (string) get_config('local_mcpconnector', 'email_subject');
     $bodytemplate = (string) get_config('local_mcpconnector', 'email_body');
+    // Defaults until an administrator has saved the settings page.
+    if (trim($subjecttemplate) === '') {
+        $subjecttemplate = get_string('email_subject_default', 'local_mcpconnector');
+    }
+    if (trim($bodytemplate) === '') {
+        $bodytemplate = get_string('email_body_default', 'local_mcpconnector');
+    }
 
-    // Docs link derived from the configured panel URL — generic, no hardcoded host.
-    $panelurl = rtrim((string) get_config('local_mcpconnector', 'panel_url'), '/');
-    $docsurl = $panelurl !== '' ? $panelurl . '/docs/mcp-connection' : '';
+    // Docs link derived from the panel URL in use — the configured one, or the
+    // default panel when none is configured.
+    $docsurl = local_mcpconnector_api_base_url() . '/docs/mcp-connection';
 
     $replacements = [
         '{$a->firstname}' => $user->firstname ?? '',
@@ -1425,35 +1577,15 @@ function local_mcpconnector_license_is_valid(): bool {
 }
 
 /**
- * Warns a site administrator, on every Site administration page, while the
- * plugin has no working license — including Notifications, where an admin
- * lands right after install/upgrade, since this plugin has no
- * `admin_setting_*` of its own for Moodle to show there instead.
+ * Legacy page callback for Moodle 4.2/4.3: the "no working license" warning.
  *
- * Implemented as the plain legacy callback name (`before_standard_top_of_body_html`)
- * rather than a `db/hooks.php` registration for `\core\hook\output\before_standard_top_of_body_html_generation`:
- * Moodle's hook system auto-dispatches this exact legacy name as that hook on
- * 4.4+, and calls it directly as the old-style callback on 4.2/4.3, so one
- * function covers the whole 4.2–5.2 support range without version-specific
- * code or an extra file.
+ * Moodle 4.4+ uses the hook registered in db/hooks.php instead and skips this
+ * function because that hook is present (no deprecation notice).
  *
  * @return string HTML, or '' when there is nothing to say.
  */
 function local_mcpconnector_before_standard_top_of_body_html(): string {
-    global $PAGE, $OUTPUT;
-
-    if (!is_siteadmin() || $PAGE->pagelayout !== 'admin' || local_mcpconnector_license_is_valid()) {
-        return '';
-    }
-
-    $licenseurl = new moodle_url('/local/mcpconnector/index.php');
-    if ($PAGE->has_set_url() && $PAGE->url->compare($licenseurl, URL_MATCH_BASE)) {
-        // Already shown inline on the License tab itself.
-        return '';
-    }
-
-    $link = html_writer::link($licenseurl, get_string('tab_license', 'local_mcpconnector'));
-    return $OUTPUT->notification(get_string('license_admin_notice', 'local_mcpconnector', $link), 'warning');
+    return \local_mcpconnector\hook_callbacks::license_notice();
 }
 
 /**
@@ -1465,12 +1597,18 @@ function local_mcpconnector_before_standard_top_of_body_html(): string {
  * (panel URL, license key) identifies that installation; it is hashed so the
  * license key is not copied around the keys table.
  *
- * @param string|null $panelurl Defaults to the configured panel URL.
+ * The URL is the one the plugin actually talks to — local_mcpconnector_api_base_url(),
+ * which falls back to the default panel when no panel_url is configured (the
+ * normal case since 1.3.5, when the field left the UI). Reading the raw setting
+ * instead left the fingerprint empty on every such site, which silently turned
+ * off panel-change detection.
+ *
+ * @param string|null $panelurl Defaults to the panel URL in use.
  * @param string|null $license Defaults to the configured license key.
- * @return string 64-char hex digest, or '' when the panel is not configured.
+ * @return string 64-char hex digest, or '' when there is no license.
  */
 function local_mcpconnector_panel_fingerprint(?string $panelurl = null, ?string $license = null): string {
-    $panelurl = rtrim(trim($panelurl ?? (string) get_config('local_mcpconnector', 'panel_url')), '/');
+    $panelurl = rtrim(trim($panelurl ?? local_mcpconnector_api_base_url()), '/');
     $license = trim($license ?? local_mcpconnector_get_license_key());
 
     if ($panelurl === '' || $license === '') {
@@ -1501,7 +1639,9 @@ function local_mcpconnector_note_panel_fingerprint(): bool {
     $previous = (string) get_config('local_mcpconnector', 'panel_fingerprint');
     $changed = $previous !== '' && $previous !== $fingerprint;
 
-    set_config('panel_fingerprint', $fingerprint, 'local_mcpconnector');
+    if ($previous !== $fingerprint) {
+        set_config('panel_fingerprint', $fingerprint, 'local_mcpconnector');
+    }
 
     if (!$changed) {
         return false;
@@ -1734,7 +1874,9 @@ function local_mcpconnector_panel_error_message(string $code): string {
         return get_string($stringkey, 'local_mcpconnector');
     }
 
-    return $code;
+    // An unknown code comes verbatim from the panel (or curl) and ends up in
+    // notifications rendered as HTML: escape it.
+    return s($code);
 }
 
 /**
@@ -1904,6 +2046,8 @@ function local_mcpconnector_assign_user_to_service(int $userid, string $services
     $queued = false;
 
     try {
+        // An explicit assignment overrides an earlier manual removal.
+        local_mcpconnector_set_user_optout($userid, $serviceshortname, false);
         local_mcpconnector_authorize_user_for_service($userid, $serviceid);
 
         // We do NOT remove from other services anymore to support multi-role keys.
@@ -1913,43 +2057,133 @@ function local_mcpconnector_assign_user_to_service(int $userid, string $services
         $mcpkey = '';
         $mcpurl = local_mcpconnector_get_mcp_url();
 
-        if ($result && isset($result['ok']) && $result['ok'] === true) {
-            // If key deleted or unchanged (ok=true, data=null), mcpkey remains empty.
-            if (isset($result['data']['mcpKey'])) {
-                $mcpkey = (string) $result['data']['mcpKey'];
-                $panelkeyid = (string) ($result['data']['id'] ?? '');
+        if (empty($result['ok'])) {
+            return [
+                'ok' => false,
+                'error' => (string) ($result['error'] ?? 'recalculate_failed'),
+                'mcpkey' => null,
+                'mcpurl' => null,
+                'queued' => false,
+            ];
+        }
 
-                // A freshly minted key has never been emailed: its value exists
-                // only in this response, so this is the single send opportunity.
-                $autoemail = (int) get_config('local_mcpconnector', 'auto_email') === 1;
-                $sent = false;
-                if ($autoemail) {
-                    $user = $DB->get_record('user', ['id' => $userid], '*', IGNORE_MISSING);
-                    if ($user) {
-                        // Out of the request when it can be: an admin adding
-                        // users must not wait on the SMTP server.
-                        $delivery = local_mcpconnector_deliver_key_email($user, $mcpkey, $mcpurl, $panelkeyid);
-                        $sent = $delivery['delivered'];
-                        $queued = $delivery['queued'];
-                    }
-                }
-                if (!$sent) {
-                    // The key value is unrecoverable once this response is discarded.
-                    // Surface the state (sentat stays null) so an admin can regenerate
-                    // and resend from the Keys tab rather than losing it silently.
-                    $reason = $autoemail ? 'email delivery failed' : 'auto-email disabled';
-                    debugging('local_mcpconnector: minted key for user ' . $userid
-                        . ' was not sent (' . $reason . '); sentat left null.', DEBUG_NORMAL);
+        // If key deleted or unchanged (ok=true, data=null), mcpkey remains empty.
+        if (isset($result['data']['mcpKey'])) {
+            $mcpkey = (string) $result['data']['mcpKey'];
+            $panelkeyid = (string) ($result['data']['id'] ?? '');
+
+            // A freshly minted key has never been emailed: its value exists
+            // only in this response, so this is the single send opportunity.
+            $autoemail = (int) get_config('local_mcpconnector', 'auto_email') === 1;
+            $sent = false;
+            if ($autoemail) {
+                $user = $DB->get_record('user', ['id' => $userid], '*', IGNORE_MISSING);
+                if ($user) {
+                    // Out of the request when it can be: an admin adding
+                    // users must not wait on the SMTP server.
+                    $delivery = local_mcpconnector_deliver_key_email($user, $mcpkey, $mcpurl, $panelkeyid);
+                    $sent = $delivery['delivered'];
+                    $queued = $delivery['queued'];
                 }
             }
-        } else {
-            throw new Exception($result['error'] ?? 'recalculate_failed');
+            if (!$sent) {
+                // The key value is unrecoverable once this response is discarded.
+                // Surface the state (sentat stays null) so an admin can regenerate
+                // and resend from the Keys tab rather than losing it silently.
+                $reason = $autoemail ? 'email delivery failed' : 'auto-email disabled';
+                debugging('local_mcpconnector: minted key for user ' . $userid
+                    . ' was not sent (' . $reason . '); sentat left null.', DEBUG_NORMAL);
+            }
         }
 
         return ['ok' => true, 'error' => null, 'mcpkey' => $mcpkey, 'mcpurl' => $mcpurl, 'queued' => $queued];
     } catch (Exception $e) {
         return ['ok' => false, 'error' => $e->getMessage(), 'mcpkey' => null, 'mcpurl' => null, 'queued' => false];
     }
+}
+
+/**
+ * Works out which plugin services a user should gain and lose.
+ *
+ * Pure: everything it needs is passed in, so the single-user sync and the bulk
+ * sync (which prefetches the data for a whole batch of users) share one set of
+ * rules.
+ *
+ * @param string[] $roles The user's effective roles.
+ * @param int[] $currentserviceids Plugin services the user is assigned to now.
+ * @param array<string,int> $idmap Service shortname => id.
+ * @param string|null $limittoservice Only reconcile this service.
+ * @param bool $removeonly Never add, only remove.
+ * @param string[]|null $enabledservices Automatic paths: only touch these services.
+ * @param string[] $optouts Services an administrator removed the user from ('*' = all).
+ * @return array{0:int[],1:int[]} [service ids to add, service ids to remove]
+ */
+function local_mcpconnector_plan_service_changes(
+    array $roles,
+    array $currentserviceids,
+    array $idmap,
+    ?string $limittoservice,
+    bool $removeonly,
+    ?array $enabledservices,
+    array $optouts = []
+): array {
+    $currentserviceids = array_map('intval', $currentserviceids);
+
+    // Target services from the current Moodle roles.
+    $targetserviceids = [];
+    foreach ($roles as $role) {
+        $shortname = local_mcpconnector_service_for_role($role);
+        if ($limittoservice !== null && $shortname !== $limittoservice) {
+            continue;
+        }
+        // Automatic paths must never provision a service whose auto-sync flag is off.
+        if ($enabledservices !== null && !in_array($shortname, $enabledservices, true)) {
+            continue;
+        }
+        if (isset($idmap[$shortname])) {
+            $targetserviceids[] = (int) $idmap[$shortname];
+        }
+    }
+
+    if ($limittoservice !== null) {
+        $limitsid = isset($idmap[$limittoservice]) ? (int) $idmap[$limittoservice] : null;
+        if ($limitsid === null) {
+            return [[], []];
+        }
+        $iseligible = in_array($limitsid, $targetserviceids, true);
+        $isassigned = in_array($limitsid, $currentserviceids, true);
+        $toadd = ($iseligible && !$isassigned && !$removeonly) ? [$limitsid] : [];
+        $toremove = (!$iseligible && $isassigned) ? [$limitsid] : [];
+    } else {
+        $toadd = $removeonly ? [] : array_values(array_diff($targetserviceids, $currentserviceids));
+        $toremove = array_values(array_diff($currentserviceids, $targetserviceids));
+
+        // On automatic paths, only touch services whose auto-sync flag is enabled:
+        // a manual assignment to a flag-off service must not be auto-removed.
+        if ($enabledservices !== null) {
+            $enabledserviceids = [];
+            foreach ($enabledservices as $shortname) {
+                if (isset($idmap[$shortname])) {
+                    $enabledserviceids[] = (int) $idmap[$shortname];
+                }
+            }
+            $toremove = array_values(array_intersect($toremove, $enabledserviceids));
+        }
+    }
+
+    // An administrator removed this user by hand: automatic paths may still
+    // take services away, never give those back.
+    if (!empty($toadd) && !empty($optouts)) {
+        if (in_array('*', $optouts, true)) {
+            $toadd = [];
+        } else {
+            $toadd = array_values(array_filter($toadd, static function (int $sid) use ($idmap, $optouts): bool {
+                return !in_array(array_search($sid, $idmap, true), $optouts, true);
+            }));
+        }
+    }
+
+    return [$toadd, $toremove];
 }
 
 /**
@@ -1983,81 +2217,29 @@ function local_mcpconnector_sync_user_auto(
     // Services are ensured once by the bulk/entry callers (sync_all_users, the adhoc
     // task, assign_user_to_service) — not per user, to avoid O(N) existence checks.
     $idmap = local_mcpconnector_get_service_id_map();
-
-    // 1. Determine Target Services based on current Moodle Roles
-    $effectiveroles = local_mcpconnector_get_effective_roles($user->id);
-    $targetserviceids = [];
-    foreach ($effectiveroles as $role) {
-        $shortname = local_mcpconnector_service_for_role($role);
-        // If limiting to a service, only consider this role if it maps to the limited service.
-        if ($limittoservice !== null && $shortname !== $limittoservice) {
-            continue;
-        }
-        // Automatic paths must never provision a service whose auto-sync flag is off.
-        if ($enabledservices !== null && !in_array($shortname, $enabledservices, true)) {
-            continue;
-        }
-        $sid = $idmap[$shortname] ?? null;
-        if ($sid) {
-            $targetserviceids[] = $sid;
-        }
-    }
-
-    // 2. Reconcile with Current Assignments
-    // Get current assignments
     $mcpserviceids = array_values($idmap);
     if (empty($mcpserviceids)) {
-        // Should have been ensured, but safety check.
         return ['ok' => false, 'added' => 0, 'removed' => 0, 'result' => null, 'error' => 'no_services_defined', 'data' => null];
     }
 
     [$insql, $params] = $DB->get_in_or_equal($mcpserviceids, SQL_PARAMS_NAMED);
     $params['userid'] = $user->id;
-    $currentassignments = $DB->get_records_select(
+    $currentserviceids = $DB->get_fieldset_select(
         'external_services_users',
+        'externalserviceid',
         "userid = :userid AND externalserviceid {$insql}",
         $params
     );
-    $currentserviceids = array_map(function ($a) {
-        return (int) $a->externalserviceid;
-    }, $currentassignments);
 
-    // Filter scope for reconciliation.
-    if ($limittoservice !== null) {
-        $limitsid = $idmap[$limittoservice] ?? null;
-        if ($limitsid) {
-            // We only care about adding/removing THAT service.
-
-            // ToAdd: If eligible (in target) AND not assigned.
-            // targetServiceIds only has limited service if eligible.
-            $iseligible = in_array($limitsid, $targetserviceids);
-            $isassigned = in_array($limitsid, $currentserviceids);
-
-            $toadd = ($iseligible && !$isassigned && !$removeonly) ? [$limitsid] : [];
-            $toremove = (!$iseligible && $isassigned) ? [$limitsid] : [];
-        } else {
-            $toadd = [];
-            $toremove = [];
-        }
-    } else {
-        // Full Sync
-        // Add missing (unless remove_only mode).
-        $toadd = $removeonly ? [] : array_diff($targetserviceids, $currentserviceids);
-        // Remove extra.
-        $toremove = array_diff($currentserviceids, $targetserviceids);
-
-        // On automatic paths, only touch services whose auto-sync flag is enabled:
-        // a manual assignment to a flag-off service must not be auto-removed.
-        if ($enabledservices !== null) {
-            $enabledserviceids = [];
-            foreach ($enabledservices as $shortname) {
-                if (isset($idmap[$shortname])) {
-                    $enabledserviceids[] = $idmap[$shortname];
-                }
-            }
-            $toremove = array_intersect($toremove, $enabledserviceids);
-        }
-    }
+    [$toadd, $toremove] = local_mcpconnector_plan_service_changes(
+        local_mcpconnector_get_effective_roles((int) $user->id),
+        $currentserviceids,
+        $idmap,
+        $limittoservice,
+        $removeonly,
+        $enabledservices,
+        local_mcpconnector_get_user_optouts((int) $user->id)
+    );
 
     $addedcount = 0;
     $removedcount = 0;
@@ -2107,7 +2289,7 @@ function local_mcpconnector_sync_user_auto(
             // Don't swallow it: leave sentat null (a "created but never sent" marker on
             // the Keys tab) and log so the admin can regenerate + resend.
             $reason = $autoemail ? 'email delivery failed' : 'auto-email disabled';
-            mtrace('Studio LXD: minted key for user ' . (int) $user->id
+            mtrace('MCP Connector: minted key for user ' . (int) $user->id
                 . ' was not sent (' . $reason . '); sentat left null.');
             debugging('local_mcpconnector: minted key for user ' . (int) $user->id
                 . ' was not sent (' . $reason . ')', DEBUG_NORMAL);
@@ -2129,144 +2311,402 @@ function local_mcpconnector_sync_user_auto(
 }
 
 /**
- * Syncs users and revokes keys for deleted accounts.
+ * Whether the bulk sync can leave a user alone, judged from prefetched data.
  *
- * @param string|null $servicefilter Shortname of the service to filter sync by (optional).
- * @param string[]|null $enabledservices If set (scheduled/auto path), restrict provisioning to these services only.
- * @return array{ok:bool,synced:int,added:int,removed:int,revoked:int}
+ * Mirrors local_mcpconnector_recalculate_user_key(): a user is settled when the
+ * assignments would not change and the reconciliation would take its
+ * keep-as-is branch (or has nothing to clean up). Anything else — including a
+ * key that is about to expire — goes through the full per-user sync.
+ *
+ * @param int[] $serviceids Plugin services the user is assigned to (unchanged).
+ * @param array<string,int> $idmap Service shortname => id.
+ * @param int[] $tokenserviceids Plugin services the user holds a token for.
+ * @param stdClass[] $livekeys The user's non-revoked local key rows.
+ * @return bool
  */
-function local_mcpconnector_sync_all_users(?string $servicefilter = null, ?array $enabledservices = null): array {
-    global $CFG, $DB;
+function local_mcpconnector_user_sync_is_settled(
+    array $serviceids,
+    array $idmap,
+    array $tokenserviceids,
+    array $livekeys
+): bool {
+    $serviceids = array_map('intval', $serviceids);
+    $tokenserviceids = array_values(array_unique(array_map('intval', $tokenserviceids)));
 
-    if (!local_mcpconnector_license_is_valid()) {
-        return ['ok' => false, 'synced' => 0, 'added' => 0, 'removed' => 0, 'revoked' => 0];
+    if (empty($serviceids)) {
+        // Nothing assigned: settled once nothing is left to clean up.
+        return empty($livekeys) && empty($tokenserviceids);
     }
 
-    local_mcpconnector_ensure_services();
+    $userroles = [];
+    foreach (local_mcpconnector_get_service_definitions() as $definition) {
+        $sid = $idmap[$definition['shortname']] ?? null;
+        if ($sid !== null && in_array((int) $sid, $serviceids, true)) {
+            $userroles[] = local_mcpconnector_role_from_service($definition['shortname']);
+        }
+    }
+    $target = $idmap[local_mcpconnector_service_for_role(local_mcpconnector_primary_role_for_roles($userroles))] ?? null;
+    if ($target === null || $tokenserviceids !== [(int) $target] || count($livekeys) !== 1) {
+        return false;
+    }
+
+    $key = reset($livekeys);
+    return (string) $key->status === 'active'
+        && (string) $key->roles === implode(',', $userroles)
+        && (empty($key->expiresat) || (int) $key->expiresat > time() + DAYSECS);
+}
+
+/**
+ * How long a revoked key row is kept as an audit trail before it is purged.
+ */
+define('LOCAL_MCPCONNECTOR_REVOKED_RETENTION', 365 * DAYSECS);
+
+/**
+ * Deletes revoked key rows older than LOCAL_MCPCONNECTOR_REVOKED_RETENTION.
+ *
+ * @return int Rows deleted.
+ */
+function local_mcpconnector_purge_old_revoked_keys(): int {
+    global $DB;
+
+    $select = "status = 'revoked' AND timemodified < :cutoff";
+    $params = ['cutoff' => time() - LOCAL_MCPCONNECTOR_REVOKED_RETENTION];
+    $count = $DB->count_records_select('local_mcpconnector_keys', $select, $params);
+    if ($count > 0) {
+        $DB->delete_records_select('local_mcpconnector_keys', $select, $params);
+    }
+    return $count;
+}
+
+/**
+ * Revokes the live keys of users who no longer exist (deleted accounts).
+ *
+ * The user_deleted observer covers the normal case; this is the safety net.
+ *
+ * @return int Keys revoked.
+ */
+function local_mcpconnector_revoke_keys_of_deleted_users(): int {
+    global $DB;
 
     $revoked = 0;
-    // Revocation only happens on FULL sync or can happen targeted?
-    // If filtering, we probably shouldn't bulk revoke unrelated users.
-    if ($servicefilter === null) {
-        // Revoke live keys whose Moodle user no longer exists, based on the local table.
-        $rows = $DB->get_records_select('local_mcpconnector_keys', "status <> 'revoked'");
-        foreach ($rows as $row) {
-            if (!$DB->record_exists('user', ['id' => $row->userid, 'deleted' => 0])) {
-                $revoke = local_mcpconnector_panel_revoke_key((string) $row->panelkeyid);
-                // Only count (and drop the Moodle token) once the panel confirms the
-                // revoke — otherwise mtrace over-reports and the next run retries.
-                if ($revoke['ok'] || ($revoke['error'] ?? '') === 'not_found') {
-                    local_mcpconnector_revoke_service_tokens((int) $row->userid);
-                    $revoked++;
-                } else {
-                    mtrace('Studio LXD: failed to revoke key ' . $row->panelkeyid
-                        . ' for deleted user ' . $row->userid . ': ' . ($revoke['error'] ?? 'unknown'));
-                }
-            }
-        }
-    }
-
-    $synced = 0;
-    $totaladded = 0;
-    $totalremoved = 0;
-    $guestid = isset($CFG->siteguest) ? (int) $CFG->siteguest : 0;
-
-    // Build SQL based on filter.
-    $extrajoin = '';
-    $extrawhere = '';
-    $params = ['guestid' => $guestid];
-
-    if ($servicefilter) {
-        // If filtering by service, we only want users who are eligible for this service
-        // This effectively means users who have the role mapping to this service.
-        $role = local_mcpconnector_role_from_service($servicefilter);
-        if ($role === 'admin') {
-            // Admins are special, check is_siteadmin equivalent or just sync all for now?
-            // Since is_siteadmin is a function, we can't easily SQL join it without specific tables.
-            // We'll iterate all users and check capability in the loop for admins.
-            // Or optimize: get_admins() returns list.
-            $admins = get_admins();
-            foreach ($admins as $admin) {
-                $res = local_mcpconnector_sync_user_auto($admin, $servicefilter);
-                if ($res && $res['ok']) {
-                    $totaladded += $res['added'];
-                    $totalremoved += $res['removed'];
-                }
-                $synced++;
-            }
-            return ['ok' => true, 'synced' => $synced, 'added' => $totaladded, 'removed' => $totalremoved, 'revoked' => $revoked];
-        }
-        // For non-admin roles we fall through and iterate all users below, filtering in PHP by
-        // eligibility — role allocation cannot be cheaply expressed as a single SQL join here.
-    }
-
-    // If filtered, pre-fetch currently assigned users to efficient removal checks.
-    $assignedidsmap = [];
-    if ($servicefilter) {
-        $filtersid = local_mcpconnector_get_service_id($servicefilter);
-        if ($filtersid) {
-            $assignedrecords = $DB->get_records('external_services_users', ['externalserviceid' => $filtersid], '', 'userid');
-            foreach ($assignedrecords as $rec) {
-                $assignedidsmap[$rec->userid] = true;
-            }
-        }
-    }
-
-    $rs = $DB->get_recordset_select(
-        'user',
-        'deleted = 0 AND id <> :guestid',
-        $params,
-        'id',
-        'id,username,firstname,lastname,email,suspended'
+    $rs = $DB->get_recordset_sql(
+        "SELECT k.id, k.userid, k.panelkeyid
+           FROM {local_mcpconnector_keys} k
+      LEFT JOIN {user} u ON u.id = k.userid AND u.deleted = 0
+          WHERE k.status <> 'revoked'
+            AND u.id IS NULL"
     );
-
-    $firsterror = null;
-
-    foreach ($rs as $user) {
-        if (!empty($user->suspended)) {
-            // Suspended Moodle account: suspend its panel keys too (only the
-            // still-active ones, so this is a no-op once settled).
-            local_mcpconnector_suspend_user_panel_keys($user->id);
-            continue;
-        }
-
-        if ($servicefilter) {
-            // Check eligibility OR current assignment
-            // We need to process the user if they are ELIGIBLE (to add) OR ASSIGNED (to remove).
-            $iseligible = local_mcpconnector_user_is_eligible_for_service($user->id, $servicefilter);
-            $isassigned = isset($assignedidsmap[$user->id]);
-
-            if (!$iseligible && !$isassigned) {
-                continue;
-            }
-        }
-
-        $res = local_mcpconnector_sync_user_auto($user, $servicefilter, false, $enabledservices);
-        $ratelimited = false;
-        if ($res && isset($res['ok']) && $res['ok'] === true) {
-            $totaladded += $res['added'];
-            $totalremoved += $res['removed'];
-        } else if ($res && isset($res['ok']) && $res['ok'] === false) {
-            if ($firsterror === null) {
-                $firsterror = $res['error'] ?? 'unknown_error';
-                if (isset($res['data'])) {
-                    $firsterror .= ' ' . json_encode($res['data']);
-                }
-            }
-            // Back off instead of hammering: the scheduled task resumes next run.
-            if (($res['error'] ?? '') === 'rate_limited') {
-                $ratelimited = true;
-            }
-        }
-        $synced++;
-        if ($ratelimited) {
-            mtrace('Studio LXD: panel rate limit hit; stopping bulk sync early, will resume next run.');
-            break;
+    foreach ($rs as $row) {
+        $revoke = local_mcpconnector_panel_revoke_key((string) $row->panelkeyid);
+        // Only count (and drop the Moodle token) once the panel confirms the
+        // revoke — otherwise mtrace over-reports and the next run retries.
+        if ($revoke['ok'] || ($revoke['error'] ?? '') === 'not_found') {
+            local_mcpconnector_revoke_service_tokens((int) $row->userid);
+            $revoked++;
+        } else {
+            mtrace('MCP Connector: failed to revoke key ' . $row->panelkeyid
+                . ' for deleted user ' . $row->userid . ': ' . ($revoke['error'] ?? 'unknown'));
         }
     }
     $rs->close();
 
-    $return = ['ok' => true, 'synced' => $synced, 'added' => $totaladded, 'removed' => $totalremoved, 'revoked' => $revoked];
+    return $revoked;
+}
+
+/**
+ * SQL restricting the users table to the ones a sync could possibly change.
+ *
+ * Without the 'user' service in play, a user who holds no relevant role, no
+ * plugin service and no live key has nothing to gain or lose: on a large site
+ * that is most accounts, and skipping them in SQL is what keeps the scheduled
+ * sync cheap.
+ *
+ * @param string[] $services Service shortnames the run may provision.
+ * @param int[] $scopeserviceids Plugin service ids whose assignments are reconciled.
+ * @param bool $withkeys Also include every user holding a live key.
+ * @return array{0:string,1:array} [where fragment on alias u, named params]; '' when every user qualifies.
+ */
+function local_mcpconnector_sync_candidates_sql(array $services, array $scopeserviceids, bool $withkeys): array {
+    global $CFG, $DB;
+
+    $roles = array_map('local_mcpconnector_role_from_service', $services);
+    if (in_array('user', $roles, true)) {
+        return ['', []];
+    }
+
+    $conditions = [];
+    $params = [];
+
+    if (!empty($scopeserviceids)) {
+        [$insql, $inparams] = $DB->get_in_or_equal($scopeserviceids, SQL_PARAMS_NAMED, 'cs');
+        $conditions[] = "EXISTS (SELECT 1 FROM {external_services_users} esu
+                                 WHERE esu.userid = u.id AND esu.externalserviceid {$insql})";
+        $params += $inparams;
+    }
+    if ($withkeys) {
+        $conditions[] = "EXISTS (SELECT 1 FROM {local_mcpconnector_keys} k
+                                 WHERE k.userid = u.id AND k.status <> 'revoked')";
+    }
+
+    $courseroles = [];
+    foreach ($roles as $role) {
+        if ($role === 'teacher') {
+            $courseroles[] = 'teacher';
+            $courseroles[] = 'noneditingteacher';
+        } else if (in_array($role, ['editingteacher', 'student'], true)) {
+            $courseroles[] = $role;
+        }
+    }
+    if (!empty($courseroles)) {
+        [$insql, $inparams] = $DB->get_in_or_equal($courseroles, SQL_PARAMS_NAMED, 'cr');
+        $conditions[] = "EXISTS (SELECT 1 FROM {role_assignments} ra
+                                   JOIN {role} r ON r.id = ra.roleid
+                                   JOIN {context} c ON c.id = ra.contextid
+                                 WHERE ra.userid = u.id AND r.shortname {$insql} AND c.contextlevel = :crlevel)";
+        $params += $inparams + ['crlevel' => CONTEXT_COURSE];
+    }
+    if (in_array('manager', $roles, true)) {
+        $conditions[] = "EXISTS (SELECT 1 FROM {role_assignments} ra
+                                   JOIN {role} r ON r.id = ra.roleid
+                                   JOIN {context} c ON c.id = ra.contextid
+                                 WHERE ra.userid = u.id AND r.shortname = 'manager'
+                                   AND c.contextlevel IN (:mgrsys, :mgrcourse))";
+        $params += ['mgrsys' => CONTEXT_SYSTEM, 'mgrcourse' => CONTEXT_COURSE];
+    }
+    if (in_array('admin', $roles, true)) {
+        $admins = array_filter(array_map('intval', explode(',', (string) ($CFG->siteadmins ?? ''))));
+        if (!empty($admins)) {
+            [$insql, $inparams] = $DB->get_in_or_equal($admins, SQL_PARAMS_NAMED, 'adm');
+            $conditions[] = "u.id {$insql}";
+            $params += $inparams;
+        }
+    }
+
+    if (empty($conditions)) {
+        return ['1 = 2', []];
+    }
+    return ['(' . implode(' OR ', $conditions) . ')', $params];
+}
+
+/**
+ * Syncs users and revokes keys for deleted accounts.
+ *
+ * Works through the users in batches. For each batch the roles, assignments,
+ * tokens, keys and opt-outs are read in a handful of queries, and only users
+ * whose services or key actually need to change go through the full per-user
+ * sync (lock, panel calls, email); everyone else costs nothing more.
+ *
+ * The scheduled run passes a time budget: it stops when the budget is spent and
+ * remembers where (config 'sync_cursor'), so the next run carries on from there
+ * instead of starting from the first user again.
+ *
+ * @param string|null $servicefilter Shortname of the service to filter sync by (optional).
+ * @param string[]|null $enabledservices If set (scheduled/auto path), restrict provisioning to these services only.
+ * @param int $timebudget Seconds this run may spend before yielding (0 = no limit, no cursor).
+ * @return array{ok:bool,synced:int,added:int,removed:int,revoked:int,checked:int,complete:bool}
+ */
+function local_mcpconnector_sync_all_users(
+    ?string $servicefilter = null,
+    ?array $enabledservices = null,
+    int $timebudget = 0
+): array {
+    global $CFG, $DB;
+
+    if (!local_mcpconnector_license_is_valid()) {
+        return ['ok' => false, 'synced' => 0, 'added' => 0, 'removed' => 0, 'revoked' => 0, 'checked' => 0,
+            'complete' => false];
+    }
+
+    local_mcpconnector_ensure_services();
+    $idmap = local_mcpconnector_get_service_id_map();
+    $allserviceids = array_values($idmap);
+
+    // Revocation of deleted users' keys only happens on a full sync: a filtered
+    // run must not touch unrelated users.
+    $revoked = $servicefilter === null ? local_mcpconnector_revoke_keys_of_deleted_users() : 0;
+
+    if ($servicefilter !== null) {
+        $services = [$servicefilter];
+        $scopeserviceids = isset($idmap[$servicefilter]) ? [$idmap[$servicefilter]] : [];
+    } else {
+        $services = $enabledservices ?? array_keys($idmap);
+        $scopeserviceids = $allserviceids;
+    }
+    [$candidatesql, $params] = local_mcpconnector_sync_candidates_sql($services, $scopeserviceids, $servicefilter === null);
+
+    $usecursor = $timebudget > 0;
+    $lastid = $usecursor ? (int) get_config('local_mcpconnector', 'sync_cursor') : 0;
+    $deadline = $usecursor ? time() + $timebudget : 0;
+    $guestid = isset($CFG->siteguest) ? (int) $CFG->siteguest : 0;
+    $batchsize = 500;
+
+    $synced = 0;
+    $checked = 0;
+    $totaladded = 0;
+    $totalremoved = 0;
+    $firsterror = null;
+    $complete = false;
+    $stopped = false;
+
+    while (!$stopped) {
+        $where = 'u.deleted = 0 AND u.id <> :guestid AND u.id > :lastid'
+            . ($candidatesql !== '' ? ' AND ' . $candidatesql : '');
+        $users = $DB->get_records_sql(
+            "SELECT u.id, u.suspended
+               FROM {user} u
+              WHERE {$where}
+           ORDER BY u.id ASC",
+            $params + ['guestid' => $guestid, 'lastid' => $lastid],
+            0,
+            $batchsize
+        );
+        if (empty($users)) {
+            $complete = true;
+            break;
+        }
+
+        $userids = array_keys($users);
+        $roles = local_mcpconnector_get_effective_roles_bulk($userids);
+        [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'bu');
+
+        $assigned = [];
+        $tokens = [];
+        if (!empty($allserviceids)) {
+            [$svcsql, $svcparams] = $DB->get_in_or_equal($allserviceids, SQL_PARAMS_NAMED, 'bs');
+            $rs = $DB->get_recordset_select(
+                'external_services_users',
+                "userid {$usersql} AND externalserviceid {$svcsql}",
+                $userparams + $svcparams,
+                '',
+                'id, userid, externalserviceid'
+            );
+            foreach ($rs as $row) {
+                $assigned[(int) $row->userid][] = (int) $row->externalserviceid;
+            }
+            $rs->close();
+            $rs = $DB->get_recordset_select(
+                'external_tokens',
+                "userid {$usersql} AND externalserviceid {$svcsql}",
+                $userparams + $svcparams,
+                '',
+                'id, userid, externalserviceid'
+            );
+            foreach ($rs as $row) {
+                $tokens[(int) $row->userid][] = (int) $row->externalserviceid;
+            }
+            $rs->close();
+        }
+
+        $keys = [];
+        $rs = $DB->get_recordset_select(
+            'local_mcpconnector_keys',
+            "userid {$usersql} AND status <> 'revoked'",
+            $userparams,
+            '',
+            'id, userid, status, roles, expiresat'
+        );
+        foreach ($rs as $row) {
+            $keys[(int) $row->userid][] = $row;
+        }
+        $rs->close();
+
+        $optouts = $DB->get_records_select_menu(
+            'user_preferences',
+            "userid {$usersql} AND name = :prefname",
+            $userparams + ['prefname' => LOCAL_MCPCONNECTOR_OPTOUT_PREF],
+            '',
+            'userid, value'
+        );
+
+        foreach ($users as $userid => $user) {
+            $lastid = (int) $userid;
+            $checked++;
+
+            if (local_mcpconnector_is_chat_user((int) $userid)) {
+                continue;
+            }
+
+            $userkeys = $keys[$userid] ?? [];
+            if (!empty($user->suspended)) {
+                // Suspended Moodle account: suspend its panel keys too (only the
+                // still-active ones, so this is a no-op once settled).
+                foreach ($userkeys as $key) {
+                    if ($key->status === 'active') {
+                        local_mcpconnector_suspend_user_panel_keys((int) $userid);
+                        break;
+                    }
+                }
+                continue;
+            }
+
+            $current = $assigned[$userid] ?? [];
+            [$toadd, $toremove] = local_mcpconnector_plan_service_changes(
+                $roles[$userid],
+                $current,
+                $idmap,
+                $servicefilter,
+                false,
+                $enabledservices,
+                isset($optouts[$userid]) && $optouts[$userid] !== '' ? explode(',', $optouts[$userid]) : []
+            );
+            if (
+                empty($toadd) && empty($toremove)
+                && local_mcpconnector_user_sync_is_settled($current, $idmap, $tokens[$userid] ?? [], $userkeys)
+            ) {
+                continue;
+            }
+
+            // The full record: a freshly minted key is emailed from here.
+            $fulluser = $DB->get_record('user', ['id' => $userid, 'deleted' => 0], '*', IGNORE_MISSING);
+            if (!$fulluser) {
+                continue;
+            }
+            $res = local_mcpconnector_sync_user_auto($fulluser, $servicefilter, false, $enabledservices);
+            $synced++;
+            if (!empty($res['ok'])) {
+                $totaladded += $res['added'];
+                $totalremoved += $res['removed'];
+            } else {
+                if ($firsterror === null) {
+                    $firsterror = (string) ($res['error'] ?? 'unknown_error');
+                }
+                // Back off instead of hammering: the scheduled task resumes next run.
+                if (($res['error'] ?? '') === 'rate_limited') {
+                    mtrace('MCP Connector: panel rate limit hit; stopping bulk sync early, will resume next run.');
+                    $lastid = (int) $userid - 1;
+                    $stopped = true;
+                    break;
+                }
+            }
+
+            if ($deadline && time() >= $deadline) {
+                $stopped = true;
+                break;
+            }
+        }
+
+        if ($deadline && time() >= $deadline) {
+            $stopped = true;
+        }
+    }
+
+    if ($usecursor) {
+        if ($complete) {
+            unset_config('sync_cursor', 'local_mcpconnector');
+        } else {
+            set_config('sync_cursor', $lastid, 'local_mcpconnector');
+        }
+    }
+
+    $return = [
+        'ok' => true,
+        'synced' => $synced,
+        'added' => $totaladded,
+        'removed' => $totalremoved,
+        'revoked' => $revoked,
+        'checked' => $checked,
+        'complete' => $complete,
+    ];
     if ($firsterror !== null) {
         $return['first_error'] = $firsterror;
     }
@@ -2379,7 +2819,7 @@ function local_mcpconnector_print_tabs(string $current): void {
         ),
         new tabobject(
             'settings',
-            new moodle_url('/local/mcpconnector/settings_page.php'),
+            new moodle_url('/admin/settings.php', ['section' => 'local_mcpconnector_settings']),
             get_string('tab_settings', 'local_mcpconnector')
         ),
     ];
@@ -2468,9 +2908,11 @@ function local_mcpconnector_send_telemetry(bool $force = false): array {
  * @param string $action
  * @param string $label
  * @param string $keyid Panel key id (uuid).
+ * @param string $username Whose key it is, for the accessible name: every row
+ *               has the same buttons, so "Revoke" alone does not say which.
  * @return string
  */
-function local_mcpconnector_render_key_action(string $action, string $label, string $keyid): string {
+function local_mcpconnector_render_key_action(string $action, string $label, string $keyid, string $username = ''): string {
     $form = html_writer::start_tag('form', [
         'method' => 'post',
         'action' => (new moodle_url('/local/mcpconnector/keys.php'))->out(false),
@@ -2478,7 +2920,14 @@ function local_mcpconnector_render_key_action(string $action, string $label, str
     $form .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => $action]);
     $form .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'keyid', 'value' => $keyid]);
     $form .= html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-    $form .= html_writer::empty_tag('input', ['type' => 'submit', 'class' => 'btn btn-secondary', 'value' => $label]);
+    $form .= html_writer::empty_tag('input', [
+        'type' => 'submit',
+        'class' => 'btn btn-secondary',
+        'value' => $label,
+        'aria-label' => $username !== ''
+            ? get_string('key_action_for', 'local_mcpconnector', (object) ['action' => $label, 'user' => $username])
+            : null,
+    ]);
     $form .= html_writer::end_tag('form');
     return $form;
 }
@@ -2628,6 +3077,28 @@ function local_mcpconnector_chat_ensure_user(): stdClass {
         'deleted' => 0,
     ], '*', IGNORE_MISSING);
     if ($byusername) {
+        // Only an account this plugin created may be adopted: it carries the
+        // reserved .invalid mailbox and the no-password sentinel. Anything else
+        // holding the username (self-registration, an import) belongs to a
+        // person, and adopting it would hand that person the system role the
+        // chat identity is given.
+        if (
+            (string) $byusername->email !== LOCAL_MCPCONNECTOR_CHAT_EMAIL
+            || (string) $byusername->password !== AUTH_PASSWORD_NOT_CACHED
+        ) {
+            throw new moodle_exception('chat_error_username_taken', 'local_mcpconnector');
+        }
+
+        // Nothing issued to the account before it was (re)adopted survives:
+        // its sessions and every web-service token, not only the plugin's.
+        if (method_exists(\core\session\manager::class, 'destroy_user_sessions')) {
+            \core\session\manager::destroy_user_sessions((int) $byusername->id);
+        } else {
+            // Before Moodle 4.5.
+            \core\session\manager::kill_user_sessions((int) $byusername->id);
+        }
+        $DB->delete_records('external_tokens', ['userid' => (int) $byusername->id]);
+
         return local_mcpconnector_chat_repair_user($byusername);
     }
 
@@ -2651,8 +3122,13 @@ function local_mcpconnector_chat_ensure_user(): stdClass {
         . 'Created by local_mcpconnector; it cannot log in.';
 
     // Passing $updatepassword = false: the password column is the not-cached sentinel and
-    // must be stored verbatim, not hashed.
-    $userid = user_create_user($record, false, true);
+    // must be stored verbatim, not hashed. \core\user::create_user() replaces the
+    // global function from Moodle 5.3, which deprecates it (MDL-82650).
+    if (method_exists(\core\user::class, 'create_user')) {
+        $userid = \core\user::create_user($record, false, true);
+    } else {
+        $userid = user_create_user($record, false, true);
+    }
 
     return $DB->get_record('user', ['id' => $userid], '*', MUST_EXIST);
 }
@@ -2690,7 +3166,11 @@ function local_mcpconnector_chat_repair_user(stdClass $user): stdClass {
 
     // Passing $updatepassword = false: the sentinel must be stored verbatim,
     // not hashed and not checked against the site's password policy.
-    user_update_user($update, false, true);
+    if (method_exists(\core\user::class, 'update_user')) {
+        \core\user::update_user($update, false, true);
+    } else {
+        user_update_user($update, false, true);
+    }
 
     return $DB->get_record('user', ['id' => $user->id], '*', MUST_EXIST);
 }
@@ -2994,6 +3474,13 @@ function local_mcpconnector_chat_provision(string $role): array {
 
     try {
         $user = local_mcpconnector_chat_ensure_user();
+    } catch (moodle_exception $e) {
+        if ($e->errorcode === 'chat_error_username_taken') {
+            return ['ok' => false, 'error' => 'username_taken', 'userid' => 0];
+        }
+        debugging('local_mcpconnector: could not create the chat service account: '
+            . $e->getMessage(), DEBUG_DEVELOPER);
+        return ['ok' => false, 'error' => 'user_create_failed', 'userid' => 0];
     } catch (Exception $e) {
         debugging('local_mcpconnector: could not create the chat service account: '
             . $e->getMessage(), DEBUG_DEVELOPER);

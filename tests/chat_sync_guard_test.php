@@ -40,7 +40,6 @@ final class chat_sync_guard_test extends \advanced_testcase {
     private function seed_chat_identity(): \stdClass {
         global $CFG;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
 
         local_mcpconnector_ensure_services();
 

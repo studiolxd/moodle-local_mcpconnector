@@ -23,17 +23,7 @@
  */
 
 
-// Load Moodle config. __DIR__ resolves symlinks, so the standard
-// '../../config.php' breaks when this plugin dir is symlinked into Moodle for
-// development. Resolve config.php via the web document root (the Moodle web root
-// in both the legacy and 5.x `public/` layouts); fall back to the relative path
-// for CLI / non-symlinked installs.
-require_once(
-    (!empty($_SERVER['DOCUMENT_ROOT'])
-        && is_file(rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'))
-        ? rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'
-        : __DIR__ . '/../../config.php'
-);
+require(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
@@ -51,9 +41,20 @@ if ($created > 0) {
     ];
 }
 
+// The license and the panel secret decide which panel connection receives every
+// MCP key and token this site issues — administrators' included — so changing
+// them takes site configuration rights, not just the plugin's manage capability.
+$canconfigure = has_capability('moodle/site:config', context_system::instance());
+
 if ($action === 'save_license' && confirm_sesskey()) {
+    require_capability('moodle/site:config', context_system::instance());
+
     $license = optional_param('license_key', '', PARAM_RAW_TRIMMED);
     $panelsecret = optional_param('panel_secret', '', PARAM_RAW_TRIMMED);
+
+    if ($panelsecret !== '' || $license !== '') {
+        \local_mcpconnector\event\license_updated::create(['context' => context_system::instance()])->trigger();
+    }
 
     // Secrets are write-only: only overwrite when a new value is submitted, so a blank
     // field keeps the stored value instead of wiping it.
@@ -120,7 +121,8 @@ $checkedat = (int) get_config('local_mcpconnector', 'license_checked_at');
 // Re-validate against the panel only when the cached status is stale or on
 // explicit request. The synchronous signed HTTP call (up to 15s) used to run
 // on EVERY page load — a slow/down panel froze the whole admin tab.
-$recheck = optional_param('recheck', 0, PARAM_BOOL);
+// An explicit re-check calls the panel and stores the verdict: POST + sesskey.
+$recheck = optional_param('recheck', 0, PARAM_BOOL) && confirm_sesskey();
 $licensecachettl = 600; // 10 minutes.
 $licensestale = $checkedat === 0 || (time() - $checkedat) > $licensecachettl;
 
@@ -149,7 +151,7 @@ if ($licensestatus !== 'ok') {
 
 echo local_mcpconnector_render_panel_changed_notice();
 
-echo html_writer::tag('h3', get_string('license_heading', 'local_mcpconnector'));
+echo $OUTPUT->heading(get_string('license_heading', 'local_mcpconnector'), 2);
 
 $statuslabel = get_string('license_status_missing', 'local_mcpconnector');
 if ($licensestatus === 'ok') {
@@ -168,7 +170,7 @@ if ($licensekey !== '') {
         $OUTPUT->single_button(
             new moodle_url('/local/mcpconnector/index.php', ['recheck' => 1]),
             get_string('license_recheck', 'local_mcpconnector'),
-            'get'
+            'post'
         )
     );
 }
@@ -177,12 +179,18 @@ if (!empty($licenseerror) && $licensestatus !== 'ok') {
     echo $OUTPUT->notification(s($licenseerror), 'notifyproblem');
 }
 
+if (!$canconfigure) {
+    echo $OUTPUT->notification(get_string('license_config_required', 'local_mcpconnector'), 'info');
+    echo $OUTPUT->footer();
+    die();
+}
+
 echo html_writer::tag('p', get_string('panel_pair_notice', 'local_mcpconnector'));
 
 echo html_writer::start_tag('form', [
     'method' => 'post',
     'action' => $PAGE->url,
-    'style' => 'margin-bottom: 1.5rem;',
+    'class' => 'mb-4',
 ]);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'save_license']);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);

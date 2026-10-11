@@ -378,5 +378,40 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026092900, 'local', 'mcpconnector');
     }
 
+    if ($oldversion < 2026101100) {
+        // 1.4.0: indexes for the key table's status filters and the Keys tab's
+        // newest-first listing.
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('local_mcpconnector_keys');
+        foreach (['status', 'timecreated'] as $name) {
+            $index = new xmldb_index($name, XMLDB_INDEX_NOTUNIQUE, [$name]);
+            if (!$dbman->index_exists($table, $index)) {
+                $dbman->add_index($table, $index);
+            }
+        }
+
+        // 1.3.5 stopped asking for the panel URL, and the fingerprint kept
+        // reading that empty setting: every key minted since was stamped ''
+        // and panel-change detection was off. Those keys were minted by the
+        // panel the site talks to now (nothing else could have minted them),
+        // so they get its fingerprint.
+        $fingerprint = local_mcpconnector_panel_fingerprint();
+        if ($fingerprint !== '') {
+            $DB->set_field('local_mcpconnector_keys', 'panelfingerprint', $fingerprint, ['panelfingerprint' => '']);
+            $stored = (string) get_config('local_mcpconnector', 'panel_fingerprint');
+            if ($stored === '') {
+                set_config('panel_fingerprint', $fingerprint, 'local_mcpconnector');
+            }
+            if (
+                (string) get_config('local_mcpconnector', 'chat_panelkeyid') !== ''
+                && (string) get_config('local_mcpconnector', 'chat_panelfingerprint') === ''
+            ) {
+                set_config('chat_panelfingerprint', $fingerprint, 'local_mcpconnector');
+            }
+        }
+
+        upgrade_plugin_savepoint(true, 2026101100, 'local', 'mcpconnector');
+    }
+
     return true;
 }

@@ -41,7 +41,6 @@ final class deprovision_resources_test extends \advanced_testcase {
     private function seed_teacher_key(\stdClass $user): int {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
 
         local_mcpconnector_ensure_services();
         $serviceid = (int) $DB->get_field(
@@ -74,7 +73,6 @@ final class deprovision_resources_test extends \advanced_testcase {
     public function test_removes_every_provisioned_resource(): void {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
         $this->resetAfterTest();
         $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();
@@ -105,7 +103,6 @@ final class deprovision_resources_test extends \advanced_testcase {
     public function test_unreachable_panel_does_not_block_local_cleanup(): void {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
         $this->resetAfterTest();
         $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();

@@ -29,7 +29,7 @@ use core\task\adhoc_task;
 /**
  * Ad-hoc task that syncs all users for a service (or every service).
  */
-class sync_all_users_adhoc extends adhoc_task {
+final class sync_all_users_adhoc extends adhoc_task {
     /**
      * Execute the task.
      *
@@ -55,11 +55,14 @@ class sync_all_users_adhoc extends adhoc_task {
 
         $res = local_mcpconnector_sync_all_users($servicefilter);
         if (empty($res['ok'])) {
-            // Throw so Moodle retries with backoff (e.g. invalid license, transient panel error).
-            throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', null, 'invalid_license');
+            // Nothing a retry can fix: the license only changes when an
+            // administrator validates it again.
+            mtrace('local_mcpconnector: license not validated, sync skipped.');
+            return;
         }
-        if (!empty($res['first_error'])) {
-            throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', null, (string) $res['first_error']);
-        }
+        // Per-user failures are reported, not thrown: a retry would redo the
+        // whole site, and the scheduled sync picks the failed users up anyway.
+        mtrace('local_mcpconnector: synced ' . $res['synced'] . ' user(s)'
+            . (!empty($res['first_error']) ? '; first error: ' . $res['first_error'] : '') . '.');
     }
 }

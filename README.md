@@ -47,7 +47,9 @@ email.
 
 Under *Site administration → Plugins → Local plugins → MCP Connector*:
 
-- **License** — panel URL, license key and signing secret, MCP endpoint URL.
+- **License** — license key and signing secret (changing them requires
+  `moodle/site:config`). The panel URL and the MCP endpoint URL need no input:
+  the plugin talks to the default panel, which supplies the endpoint URL.
 - **Services** — the six role-scoped web-service definitions and their allowed
   functions.
 - **Users** — assign/remove users to a service (mints/revokes their key).
@@ -61,7 +63,13 @@ Under *Site administration → Plugins → Local plugins → MCP Connector*:
   the page says plainly what that role can reach and that every member of your
   organisation chats through that one identity. The status block verifies the
   token with a real web-service call, not just by checking it exists.
-- **Settings** — per-role auto-sync and the key-delivery email template.
+- **Settings** — a standard admin settings page (changes are logged and
+  searchable): per-role auto-sync, key lifetime, the key-delivery email
+  template and opt-in telemetry.
+
+Every key action, license change, deprovision, chat provisioning and OAuth
+authorisation is logged as a Moodle event (*Reports → Logs*). Users removed or
+revoked by an administrator stay out: the automatic sync never re-adds them.
 
 ## Install
 
@@ -70,8 +78,8 @@ Under *Site administration → Plugins → Local plugins → MCP Connector*:
    upgrade.
 2. In your [Studio LXD panel](https://lmsmcp.slxd.app), connect your Moodle
    site and copy the **license key** and **panel secret** (shown once).
-3. In Moodle, open *MCP Connector → License*, paste the panel URL, license key,
-   secret and MCP endpoint URL, and validate.
+3. In Moodle, open *MCP Connector → License*, paste the license key and the
+   secret, and validate.
 4. Assign users under *Users*; they receive their MCP key by email. The mail
    is sent by a background task, so the page returns as soon as the keys are
    minted — keys arrive as cron runs.

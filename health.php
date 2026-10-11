@@ -61,8 +61,8 @@ $rows = [];
 $rows[] = [
     get_string('health_panel_status', 'local_mcpconnector'),
     $licensestatus === 'ok'
-        ? html_writer::span(get_string('license_status_ok', 'local_mcpconnector'), 'badge badge-success')
-        : html_writer::span(s($licensestatus), 'badge badge-danger')
+        ? html_writer::span(get_string('license_status_ok', 'local_mcpconnector'), 'badge badge-success text-bg-success')
+        : html_writer::span(s($licensestatus), 'badge badge-danger text-bg-danger')
         . ($lasterror !== '' ? ' — ' . s($lasterror) : ''),
 ];
 $rows[] = [
@@ -135,8 +135,17 @@ $rows[] = [
         . ' ' . ($sentat ? userdate($sentat) : $strnever),
 ];
 
+// Each row is labelled by its first cell: a row header, for screen readers.
 $table = new html_table();
-$table->data = $rows;
+$table->attributes['class'] = 'generaltable';
+$table->caption = get_string('health_heading', 'local_mcpconnector');
+$table->captionhide = true;
+foreach ($rows as [$label, $value]) {
+    $header = new html_table_cell($label);
+    $header->header = true;
+    $header->scope = 'row';
+    $table->data[] = new html_table_row([$header, new html_table_cell($value)]);
+}
 echo html_writer::table($table);
 
 if ($telemetryon) {

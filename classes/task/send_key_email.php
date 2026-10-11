@@ -39,7 +39,7 @@ use core\task\adhoc_task;
  * later, to be sent. A failed send throws so Moodle retries — the value is
  * unrecoverable from anywhere else.
  */
-class send_key_email extends adhoc_task {
+final class send_key_email extends adhoc_task {
     /**
      * Execute the task.
      *
@@ -81,7 +81,7 @@ class send_key_email extends adhoc_task {
         if (!local_mcpconnector_send_key_email($user, $mcpkey, $mcpurl)) {
             // Throw so Moodle retries with backoff: this task holds the only
             // copy of the key value that will ever exist.
-            throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', null, 'email_failed');
+            throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', 'email_failed');
         }
 
         if ($panelkeyid !== '') {

@@ -25,7 +25,17 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$string['adminpage'] = 'Studio LXD';
+$string['authorize_allow'] = 'Permitir';
+$string['authorize_denied'] = 'No se ha autorizado al cliente MCP.';
+$string['authorize_deny'] = 'Cancelar';
+$string['authorize_error_delivery'] = 'El panel MCP no ha podido recibir la autorización. Vuelve a intentarlo dentro de unos minutos.';
+$string['authorize_error_guest'] = 'Inicia sesión con tu propia cuenta para conectar un cliente MCP: no se puede usar la cuenta de invitado.';
+$string['authorize_error_invalid_state'] = 'Esta solicitud de autorización no es válida o ha caducado. Vuelve a iniciar la conexión desde tu cliente MCP.';
+$string['authorize_error_no_service'] = 'El servicio MCP de tu rol no está configurado en este sitio. Contacta con el administrador del sitio.';
+$string['authorize_error_not_eligible'] = 'Tu cuenta no tiene permiso para usar el servicio MCP.';
+$string['authorize_heading'] = 'Conectar un cliente MCP';
+$string['authorize_intro'] = 'Un cliente MCP (un asistente de IA) solicita acceder a {$a->site} como {$a->name}, con los permisos del rol «{$a->role}».';
+$string['authorize_scope'] = 'Si lo permites, el asistente podrá consultar y modificar en Moodle todo lo que pueda tu cuenta, hasta que se revoque la clave. Continúa solo si has iniciado tú esta conexión.';
 $string['auto_email'] = 'Enviar claves MCP automáticamente por email';
 $string['auto_email_desc'] = 'Cuando está habilitado, Studio LXD envía las claves la primera vez que se crean.';
 $string['auto_sync_admin'] = 'Sincronización automática de admins';
@@ -41,7 +51,6 @@ $string['auto_sync_teacher'] = 'Sincronización automática de teachers';
 $string['auto_sync_teacher_desc'] = 'Sincronizar automáticamente cuando se asigna o quita el rol de profesor sin permiso de edición.';
 $string['auto_sync_user'] = 'Sincronización automática de usuarios';
 $string['auto_sync_user_desc'] = 'Sincronizar automáticamente cuando se crea un nuevo usuario en la plataforma.';
-$string['changes_saved'] = 'Cambios guardados.';
 $string['chat_auth_broken'] = 'Método de autenticación «{$a}»: Moodle lo lee como una cuenta DESHABILITADA y rechaza su token en TODAS las llamadas a servicios web, así que el chat no puede hablar con Moodle. Regenera la identidad para arreglarlo.';
 $string['chat_auth_ok'] = 'Método de autenticación «{$a}»: habilitado, así que los servicios web aceptan su token. Sigue sin poder iniciar sesión: la cuenta no tiene contraseña utilizable.';
 $string['chat_check'] = 'Comprobar ahora';
@@ -54,6 +63,7 @@ $string['chat_error_panel_error'] = 'El panel ha rechazado el registro de la cla
 $string['chat_error_role_not_available'] = 'Ese rol ya no existe en este sitio.';
 $string['chat_error_token_failed'] = 'No se ha podido crear el token de servicios web de Moodle.';
 $string['chat_error_user_create_failed'] = 'No se ha podido crear la cuenta de servicio en Moodle. Revisa la salida de depuración del sitio para saber por qué.';
+$string['chat_error_username_taken'] = 'El nombre de usuario mcpconnector_chat ya lo tiene una cuenta que no creó este plugin, así que no se puede usar como identidad del chat. Renombra o elimina esa cuenta y vuelve a intentarlo.';
 $string['chat_heading'] = 'Identidad del chat';
 $string['chat_intro'] = 'El chat del panel habla con Moodle a través de una cuenta de servicio propia: un usuario de Moodle que no puede iniciar sesión, que tiene el rol que elijas aquí y que es el dueño del token que usa el asistente. No se crea nada hasta que lo pidas abajo.';
 $string['chat_key_never_shown'] = 'La clave se registra directamente en el panel: no se muestra aquí, no se envía por correo y no se guarda en Moodle.';
@@ -126,6 +136,14 @@ $string['email_subject'] = 'Asunto del email';
 $string['email_subject_default'] = 'Tu acceso a LMS MCP';
 $string['email_subject_desc'] = 'Asunto del email con la clave MCP.';
 $string['errordetail'] = '{$a}';
+$string['event_chat_identity_provisioned'] = 'Identidad del chat aprovisionada';
+$string['event_key_activated'] = 'Clave MCP reactivada';
+$string['event_key_regenerated'] = 'Clave MCP regenerada';
+$string['event_key_revoked'] = 'Clave MCP revocada';
+$string['event_key_suspended'] = 'Clave MCP suspendida';
+$string['event_license_updated'] = 'Licencia del MCP Connector actualizada';
+$string['event_oauth_token_issued'] = 'Cliente MCP autorizado (OAuth)';
+$string['event_services_deprovisioned'] = 'Servicios MCP desaprovisionados';
 $string['existing_users'] = 'Usuarios existentes';
 $string['health_auto_sync'] = 'Servicios con auto-sync';
 $string['health_heading'] = 'Salud de la conexión';
@@ -142,6 +160,7 @@ $string['health_telemetry_send'] = 'Enviar ahora';
 $string['health_telemetry_sent'] = 'Telemetría enviada al panel.';
 $string['health_versions'] = 'Versiones';
 $string['invalidservice'] = 'Servicio desconocido.';
+$string['key_action_for'] = '{$a->action} ({$a->user})';
 $string['key_activate'] = 'Activar';
 $string['key_activate_failed'] = 'No se pudo activar la clave.';
 $string['key_activated'] = 'Clave activada.';
@@ -187,6 +206,7 @@ $string['keys_status'] = 'Estado';
 $string['keys_user'] = 'Usuario';
 $string['license_admin_notice'] = 'MCP Connector necesita una licencia válida para funcionar. Configúrala en {$a}.';
 $string['license_checked_at'] = 'Última comprobación: {$a}';
+$string['license_config_required'] = 'Para cambiar la licencia o el secreto del panel hace falta la capacidad de configuración del sitio (moodle/site:config).';
 $string['license_empty'] = 'La clave de licencia es obligatoria.';
 $string['license_error'] = 'La licencia es incorrecta o no se pudo verificar.';
 $string['license_heading'] = 'Licencia';
@@ -228,25 +248,25 @@ $string['panel_secret_help'] = 'Secreto compartido con el que se firma cada peti
 $string['panel_secret_missing'] = 'El secreto del panel no está configurado. Introduce el par clave de licencia + secreto emitido por tu panel.';
 $string['panel_url'] = 'URL del panel';
 $string['pluginname'] = 'MCP Connector for Moodle';
-
-
 $string['potential_users'] = 'Usuarios potenciales';
 $string['privacy:metadata:localkeys'] = 'Metadata de claves MCP almacenada localmente (nunca valores de claves ni tokens).';
+$string['privacy:metadata:localkeys:expiresat'] = 'Cuándo caduca la clave, si tiene caducidad.';
 $string['privacy:metadata:localkeys:keylast4'] = 'Los últimos 4 caracteres de la clave, para identificarla.';
+$string['privacy:metadata:localkeys:panelfingerprint'] = 'Un hash que identifica la conexión del panel que emitió la clave.';
 $string['privacy:metadata:localkeys:panelkeyid'] = 'El identificador de la clave en el panel.';
 $string['privacy:metadata:localkeys:roles'] = 'Los roles de Moodle con los que puede actuar la clave.';
 $string['privacy:metadata:localkeys:sentat'] = 'Cuándo se envió la clave por email al usuario.';
 $string['privacy:metadata:localkeys:status'] = 'El estado de la clave (activa, suspendida o revocada).';
+$string['privacy:metadata:localkeys:timecreated'] = 'Cuándo se creó la clave.';
+$string['privacy:metadata:localkeys:timemodified'] = 'Cuándo se modificó por última vez el registro de la clave.';
 $string['privacy:metadata:localkeys:userid'] = 'El usuario al que pertenece la clave MCP.';
-$string['privacy:metadata:moodlemcp'] = 'Datos enviados al servicio del panel de Studio LXD para crear y gestionar claves API.';
-$string['privacy:metadata:moodlemcp:email'] = 'La dirección de correo electrónico del usuario, utilizada al enviar claves MCP.';
-$string['privacy:metadata:moodlemcp:firstname'] = 'El nombre del usuario, utilizado en plantillas de correo.';
-$string['privacy:metadata:moodlemcp:lastname'] = 'El apellido del usuario, utilizado en plantillas de correo.';
+$string['privacy:metadata:moodlemcp'] = 'Datos enviados al panel del MCP Connector (el servicio de Studio LXD) para crear y gestionar las claves MCP del usuario. Con esa clave, el asistente de IA que conecte el usuario puede consultar y modificar en Moodle todo lo que permita su token de servicios web.';
+$string['privacy:metadata:moodlemcp:expiresat'] = 'Cuándo caduca la clave, si tiene caducidad.';
+$string['privacy:metadata:moodlemcp:fullname'] = 'El nombre completo del usuario y su rol principal, usados como etiqueta de la clave en el panel.';
 $string['privacy:metadata:moodlemcp:roles'] = 'Los roles del usuario mapeados a servicios MCP.';
-$string['privacy:metadata:moodlemcp:token'] = 'El token de servicio web generado para el usuario.';
+$string['privacy:metadata:moodlemcp:token'] = 'El token de servicios web generado para el usuario, con el que el panel llama a Moodle en su nombre.';
 $string['privacy:metadata:moodlemcp:userid'] = 'El ID de usuario de Moodle.';
-
-
+$string['privacy:metadata:preference:optout'] = 'Los servicios MCP de los que un administrador quitó al usuario, para que la sincronización automática no lo vuelva a añadir.';
 $string['secret_keep_blank'] = 'Déjalo en blanco para mantener el valor actual.';
 $string['service_edit_heading'] = 'Editar funciones del servicio "{$a}"';
 $string['service_functions'] = 'Funciones permitidas';
@@ -262,7 +282,6 @@ $string['service_restore_failed'] = 'No se pudo restaurar la configuración base
 $string['service_restored'] = 'Servicio "{$a}" restaurado a la configuración base.';
 $string['service_updated'] = 'Servicio "{$a}" actualizado.';
 $string['services_created'] = 'Se crearon {$a} servicio(s) de Studio LXD.';
-
 $string['services_heading'] = 'Servicios';
 $string['services_table_actions'] = 'Acciones';
 $string['services_table_service'] = 'Servicio';
@@ -275,20 +294,10 @@ $string['tab_services'] = 'Servicios';
 $string['tab_settings'] = 'Configuración';
 $string['tab_users'] = 'Usuarios';
 $string['task_sync_users'] = 'Sincronizar usuarios de Studio LXD';
-$string['taskfailed'] = 'La tarea de Studio LXD falló: {$a}';
+$string['taskfailed'] = 'Ha fallado una tarea del MCP Connector: {$a}';
 $string['telemetry_enabled'] = 'Enviar telemetría al panel';
 $string['telemetry_enabled_desc'] = 'Opt-in: comparte con el panel las versiones de plugin/Moodle/PHP y el NÚMERO de claves aproximadamente una vez al día (nunca datos personales). Ayuda al soporte a diagnosticar problemas de forma proactiva.';
 $string['telemetry_section'] = 'Telemetría';
-
-
-
-
-
-
-
-
-
-
 $string['users_add'] = 'Añadir';
 $string['users_add_failed_plural'] = '{$a} usuarios no se pudieron añadir.';
 $string['users_add_failed_singular'] = '1 usuario no se pudo añadir.';
@@ -297,6 +306,7 @@ $string['users_added_plural'] = 'Se añadieron {$a} usuarios.';
 $string['users_added_singular'] = 'Se añadió 1 usuario.';
 $string['users_assigned'] = 'Usuarios asignados';
 $string['users_available'] = 'Usuarios disponibles';
+$string['users_bulk_queued'] = 'Se procesarán {$a} usuarios en segundo plano durante los próximos minutos (cron). Sus claves se envían por correo a medida que se crean.';
 $string['users_manage'] = 'Gestionar usuarios';
 $string['users_remove'] = 'Quitar';
 $string['users_removed_plural'] = 'Se quitaron {$a} usuarios.';

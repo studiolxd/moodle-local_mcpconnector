@@ -46,10 +46,11 @@ use context_system;
  * person, and what the plugin keeps about it (its user id, role and panel key
  * id) is site configuration rather than user data.
  */
-class provider implements
+final class provider implements
     \core_privacy\local\metadata\provider,
     \core_privacy\local\request\core_userlist_provider,
-    \core_privacy\local\request\plugin\provider {
+    \core_privacy\local\request\plugin\provider,
+    \core_privacy\local\request\user_preference_provider {
     /**
      * Returns metadata about user data managed by this plugin.
      *
@@ -63,19 +64,47 @@ class provider implements
             'keylast4' => 'privacy:metadata:localkeys:keylast4',
             'roles' => 'privacy:metadata:localkeys:roles',
             'status' => 'privacy:metadata:localkeys:status',
+            'panelfingerprint' => 'privacy:metadata:localkeys:panelfingerprint',
             'sentat' => 'privacy:metadata:localkeys:sentat',
+            'expiresat' => 'privacy:metadata:localkeys:expiresat',
+            'timecreated' => 'privacy:metadata:localkeys:timecreated',
+            'timemodified' => 'privacy:metadata:localkeys:timemodified',
         ], 'privacy:metadata:localkeys');
 
+        // Exactly what the panel receives (key creation and the OAuth delivery):
+        // the key VALUE is emailed by Moodle itself and never leaves the site
+        // otherwise, and the email address is not sent at all.
         $collection->add_external_location_link('slxd.app', [
             'userid' => 'privacy:metadata:moodlemcp:userid',
+            'fullname' => 'privacy:metadata:moodlemcp:fullname',
             'token' => 'privacy:metadata:moodlemcp:token',
             'roles' => 'privacy:metadata:moodlemcp:roles',
-            'email' => 'privacy:metadata:moodlemcp:email',
-            'firstname' => 'privacy:metadata:moodlemcp:firstname',
-            'lastname' => 'privacy:metadata:moodlemcp:lastname',
+            'expiresat' => 'privacy:metadata:moodlemcp:expiresat',
         ], 'privacy:metadata:moodlemcp');
 
+        $collection->add_user_preference(
+            'local_mcpconnector_optout',
+            'privacy:metadata:preference:optout'
+        );
+
         return $collection;
+    }
+
+    /**
+     * Exports the user's plugin preferences.
+     *
+     * @param int $userid The user whose preferences are exported.
+     */
+    public static function export_user_preferences(int $userid): void {
+        $value = get_user_preferences('local_mcpconnector_optout', null, $userid);
+        if ($value !== null) {
+            writer::export_user_preference(
+                'local_mcpconnector',
+                'local_mcpconnector_optout',
+                $value,
+                get_string('privacy:metadata:preference:optout', 'local_mcpconnector')
+            );
+        }
     }
 
     /**
@@ -98,7 +127,7 @@ class provider implements
      *
      * @param userlist $userlist The userlist to add users to.
      */
-    public static function get_users_in_context(userlist $userlist) {
+    public static function get_users_in_context(userlist $userlist): void {
         if (!$userlist->get_context() instanceof context_system) {
             return;
         }
@@ -114,7 +143,7 @@ class provider implements
      *
      * @param approved_contextlist $contextlist The approved contexts to export.
      */
-    public static function export_user_data(approved_contextlist $contextlist) {
+    public static function export_user_data(approved_contextlist $contextlist): void {
         global $DB;
         foreach ($contextlist->get_contexts() as $context) {
             if (!$context instanceof context_system) {
@@ -134,7 +163,9 @@ class provider implements
                     'roles' => $row->roles,
                     'status' => $row->status,
                     'sentat' => $row->sentat ? userdate($row->sentat) : null,
+                    'expiresat' => $row->expiresat ? userdate($row->expiresat) : null,
                     'timecreated' => userdate($row->timecreated),
+                    'timemodified' => userdate($row->timemodified),
                 ];
             }, $rows));
             writer::with_context($context)->export_data(
@@ -149,9 +180,17 @@ class provider implements
      *
      * @param context $context The context to delete for.
      */
-    public static function delete_data_for_all_users_in_context(context $context) {
+    public static function delete_data_for_all_users_in_context(context $context): void {
         global $DB;
         if ($context instanceof context_system) {
+            // Same as the per-user paths: a row is never dropped while its key
+            // still works on the panel, out of reach of this site.
+            $userids = $DB->get_fieldset_sql(
+                "SELECT DISTINCT userid FROM {local_mcpconnector_keys} WHERE status <> 'revoked'"
+            );
+            foreach ($userids as $userid) {
+                self::revoke_external_keys((int) $userid);
+            }
             $DB->delete_records('local_mcpconnector_keys');
         }
     }
@@ -161,7 +200,7 @@ class provider implements
      *
      * @param approved_contextlist $contextlist The approved contexts to delete.
      */
-    public static function delete_data_for_user(approved_contextlist $contextlist) {
+    public static function delete_data_for_user(approved_contextlist $contextlist): void {
         global $DB;
         foreach ($contextlist->get_contexts() as $context) {
             if ($context instanceof context_system) {
@@ -180,7 +219,7 @@ class provider implements
      *
      * @param int $userid
      */
-    protected static function revoke_external_keys(int $userid) {
+    private static function revoke_external_keys(int $userid): void {
         global $CFG;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         try {
@@ -196,7 +235,7 @@ class provider implements
      *
      * @param approved_userlist $userlist The approved users to delete.
      */
-    public static function delete_data_for_users(approved_userlist $userlist) {
+    public static function delete_data_for_users(approved_userlist $userlist): void {
         global $DB;
         if (!$userlist->get_context() instanceof context_system) {
             return;

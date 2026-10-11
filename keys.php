@@ -25,17 +25,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// Load Moodle config. __DIR__ resolves symlinks, so the standard
-// '../../config.php' breaks when this plugin dir is symlinked into Moodle for
-// development. Resolve config.php via the web document root (the Moodle web root
-// in both the legacy and 5.x `public/` layouts); fall back to the relative path
-// for CLI / non-symlinked installs.
-require_once(
-    (!empty($_SERVER['DOCUMENT_ROOT'])
-        && is_file(rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'))
-        ? rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'
-        : __DIR__ . '/../../config.php'
-);
+require(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
@@ -59,24 +49,36 @@ if ($action !== '' && confirm_sesskey()) {
             // locally-known key missing from a PARTIAL page must not be
             // assumed revoked.
             $truncated = !empty($list['data']['truncated']);
-            $rows = $DB->get_records('local_mcpconnector_keys');
+            // Revoked is terminal: those rows (the bulk of the table on an old
+            // site) can never change, so they are not even read.
+            $rows = $DB->get_recordset_select(
+                'local_mcpconnector_keys',
+                "status <> 'revoked'",
+                null,
+                '',
+                'id, panelkeyid, status, panelfingerprint'
+            );
+            $now = time();
             foreach ($rows as $row) {
+                $newstatus = null;
                 if (isset($panelstatus[$row->panelkeyid])) {
                     $newstatus = $panelstatus[$row->panelkeyid];
-                    if ($newstatus !== '' && $newstatus !== $row->status) {
-                        local_mcpconnector_set_local_key_status((string) $row->panelkeyid, $newstatus);
-                    }
-                } else if (!$truncated && $row->status !== 'revoked') {
-                    if (local_mcpconnector_key_is_foreign($row)) {
-                        // Minted for a DIFFERENT panel: of course this one has
-                        // never heard of it. Revoking would only hide it from
-                        // the migration notice, which is what fixes it.
-                        continue;
-                    }
+                } else if (!$truncated && !local_mcpconnector_key_is_foreign($row)) {
                     // The key no longer exists on the panel: treat it as revoked.
-                    local_mcpconnector_set_local_key_status((string) $row->panelkeyid, 'revoked');
+                    // (A key minted for a DIFFERENT panel is of course unknown to
+                    // this one; revoking it would only hide it from the migration
+                    // notice, which is what fixes it.)
+                    $newstatus = 'revoked';
+                }
+                if ($newstatus !== null && $newstatus !== '' && $newstatus !== $row->status) {
+                    $DB->update_record('local_mcpconnector_keys', (object) [
+                        'id' => $row->id,
+                        'status' => $newstatus,
+                        'timemodified' => $now,
+                    ]);
                 }
             }
+            $rows->close();
             redirect(
                 $PAGE->url,
                 get_string('keys_refreshed', 'local_mcpconnector'),
@@ -130,8 +132,9 @@ if ($action !== '' && confirm_sesskey()) {
         // Two panel round trips and an email per user: past a handful that is
         // no longer a request, it is a job.
         if (count($userids) > LOCAL_MCPCONNECTOR_REGENERATE_SYNC_MAX) {
+            // The task works out the users itself, batch by batch.
             $task = new \local_mcpconnector\task\regenerate_keys_adhoc();
-            $task->set_custom_data(['userids' => array_values($userids)]);
+            $task->set_custom_data(['failed' => []]);
             $task->set_component('local_mcpconnector');
             \core\task\manager::queue_adhoc_task($task, true);
 
@@ -175,7 +178,7 @@ if ($action !== '' && confirm_sesskey()) {
         // Revoke and regenerate are irreversible: gate them behind a confirmation page.
         if (($action === 'revoke' || $action === 'regenerate') && !$confirm) {
             $confirmuser = $DB->get_record('user', ['id' => $row->userid, 'deleted' => 0], '*', IGNORE_MISSING);
-            $username = $confirmuser ? fullname($confirmuser) : '-';
+            $username = $confirmuser ? s(fullname($confirmuser)) : '-';
             $confirmstr = $action === 'revoke' ? 'key_revoke_confirm' : 'key_regenerate_confirm';
             $continueurl = new moodle_url($PAGE->url, [
                 'action' => $action,
@@ -194,8 +197,13 @@ if ($action !== '' && confirm_sesskey()) {
         if ($action === 'revoke') {
             $result = local_mcpconnector_panel_revoke_key($keyid);
             if ($result['ok'] || ($result['error'] ?? '') === 'not_found') {
+                local_mcpconnector_trigger_key_event('key_revoked', $row);
                 // When revoked, remove the user's tokens and SLXD service assignments.
                 if ($DB->record_exists('user', ['id' => $row->userid, 'deleted' => 0])) {
+                    // An administrator's revoke must outlast the next automatic
+                    // sync, which would otherwise re-assign the service and mint
+                    // and email a fresh key within the half hour.
+                    local_mcpconnector_set_user_optout((int) $row->userid, null, true);
                     local_mcpconnector_revoke_service_tokens((int) $row->userid);
                     $serviceids = local_mcpconnector_get_service_ids();
                     if (!empty($serviceids)) {
@@ -226,6 +234,7 @@ if ($action !== '' && confirm_sesskey()) {
         } else if ($action === 'suspend') {
             $result = local_mcpconnector_panel_suspend_key($keyid, true);
             if ($result['ok']) {
+                local_mcpconnector_trigger_key_event('key_suspended', $row);
                 redirect(
                     $PAGE->url,
                     get_string('key_suspended', 'local_mcpconnector'),
@@ -244,6 +253,7 @@ if ($action !== '' && confirm_sesskey()) {
         } else if ($action === 'activate') {
             $result = local_mcpconnector_panel_suspend_key($keyid, false);
             if ($result['ok']) {
+                local_mcpconnector_trigger_key_event('key_activated', $row);
                 redirect(
                     $PAGE->url,
                     get_string('key_activated', 'local_mcpconnector'),
@@ -265,6 +275,7 @@ if ($action !== '' && confirm_sesskey()) {
             // the fresh value. Shared with the bulk migration path.
             $result = local_mcpconnector_regenerate_user_key((int) $row->userid);
             if (!empty($result['ok'])) {
+                local_mcpconnector_trigger_key_event('key_regenerated', $row);
                 redirect(
                     $PAGE->url,
                     !empty($result['queued'])
@@ -312,7 +323,7 @@ if ($licensekey === '' || !local_mcpconnector_license_is_valid()) {
 echo html_writer::start_tag('form', [
     'method' => 'post',
     'action' => $PAGE->url->out(false),
-    'style' => 'margin-bottom: 1rem;',
+    'class' => 'mb-3',
 ]);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'refresh']);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
@@ -333,7 +344,16 @@ if ($totalkeys === 0) {
 // Pagination.
 $page = optional_param('page', 0, PARAM_INT);
 $perpage = 20;
-$rows = $DB->get_records('local_mcpconnector_keys', null, 'timecreated DESC', '*', $page * $perpage, $perpage);
+$userfields = \core_user\fields::for_name()->get_sql('u', false, 'user_', '', false)->selects;
+$rows = $DB->get_records_sql(
+    "SELECT k.*, u.id AS user_id, {$userfields}
+       FROM {local_mcpconnector_keys} k
+  LEFT JOIN {user} u ON u.id = k.userid AND u.deleted = 0
+   ORDER BY k.timecreated DESC, k.id DESC",
+    [],
+    $page * $perpage,
+    $perpage
+);
 
 $table = new html_table();
 $table->head = [
@@ -348,7 +368,7 @@ $table->head = [
 $table->data = [];
 
 foreach ($rows as $row) {
-    $user = $DB->get_record('user', ['id' => $row->userid, 'deleted' => 0], '*', IGNORE_MISSING);
+    $user = $row->user_id ? username_load_fields_from_object(new stdClass(), $row, 'user') : null;
     $name = $user ? fullname($user) : '-';
 
     // Translate roles to human-friendly names.
@@ -373,7 +393,7 @@ foreach ($rows as $row) {
         // not going to work anywhere until it is regenerated.
         $statusdisplay .= ' ' . html_writer::span(
             get_string('key_status_other_panel', 'local_mcpconnector'),
-            'badge bg-warning text-dark',
+            'badge badge-warning text-bg-warning',
             ['title' => get_string('key_status_other_panel_help', 'local_mcpconnector')]
         );
     }
@@ -395,21 +415,29 @@ foreach ($rows as $row) {
             $actions[] = local_mcpconnector_render_key_action(
                 'activate',
                 get_string('key_activate', 'local_mcpconnector'),
-                $panelkeyid
+                $panelkeyid,
+                $name
             );
         } else {
             $actions[] = local_mcpconnector_render_key_action(
                 'suspend',
                 get_string('key_suspend', 'local_mcpconnector'),
-                $panelkeyid
+                $panelkeyid,
+                $name
             );
         }
-        $actions[] = local_mcpconnector_render_key_action('revoke', get_string('key_revoke', 'local_mcpconnector'), $panelkeyid);
+        $actions[] = local_mcpconnector_render_key_action(
+            'revoke',
+            get_string('key_revoke', 'local_mcpconnector'),
+            $panelkeyid,
+            $name
+        );
         if ($user) {
             $actions[] = local_mcpconnector_render_key_action(
                 'regenerate',
                 get_string('key_regenerate_email', 'local_mcpconnector'),
-                $panelkeyid
+                $panelkeyid,
+                $name
             );
         }
     }

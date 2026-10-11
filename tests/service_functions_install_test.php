@@ -40,7 +40,6 @@ final class service_functions_install_test extends \advanced_testcase {
     private function load(): void {
         global $CFG;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
         require_once($CFG->dirroot . '/local/mcpconnector/db/install.php');
         require_once($CFG->libdir . '/upgradelib.php');
     }

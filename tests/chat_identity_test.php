@@ -42,7 +42,6 @@ final class chat_identity_test extends \advanced_testcase {
     private function require_lib(): void {
         global $CFG;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
         local_mcpconnector_ensure_services();
     }
 
@@ -212,6 +211,53 @@ final class chat_identity_test extends \advanced_testcase {
         $second = local_mcpconnector_chat_ensure_user();
 
         $this->assertEquals($first->id, $second->id);
+    }
+
+    public function test_ensure_user_refuses_an_account_the_plugin_did_not_create(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $this->require_lib();
+
+        // Someone registered the username first (self-registration, an import):
+        // adopting it would hand that person the chat identity's system role.
+        $squatter = $this->getDataGenerator()->create_user([
+            'username' => LOCAL_MCPCONNECTOR_CHAT_USERNAME,
+            'email' => 'someone@example.com',
+        ]);
+
+        try {
+            local_mcpconnector_chat_ensure_user();
+            $this->fail('A foreign account holding the username must not be adopted.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('chat_error_username_taken', $e->errorcode);
+        }
+        $this->assertSame(0, local_mcpconnector_chat_userid());
+        $this->assertSame('someone@example.com', $DB->get_field('user', 'email', ['id' => $squatter->id]));
+    }
+
+    public function test_adopting_the_account_drops_every_token_it_held(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $this->require_lib();
+
+        $first = local_mcpconnector_chat_ensure_user();
+        unset_config('chat_userid', 'local_mcpconnector');
+        $DB->insert_record('external_tokens', (object) [
+            'token' => md5('stray'),
+            'tokentype' => 0,
+            'userid' => $first->id,
+            'externalserviceid' => (int) $DB->get_field('external_services', 'id', ['shortname' => 'mcpconnector_user']),
+            'contextid' => \context_system::instance()->id,
+            'creatorid' => $first->id,
+            'timecreated' => time(),
+            'name' => 'stray',
+        ]);
+
+        local_mcpconnector_chat_ensure_user();
+
+        $this->assertSame(0, $DB->count_records('external_tokens', ['userid' => $first->id]));
     }
 
     public function test_role_is_assigned_at_system_level_and_replaced(): void {

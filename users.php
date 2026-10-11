@@ -22,22 +22,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// Load Moodle config. __DIR__ resolves symlinks, so the standard
-// '../../config.php' breaks when this plugin dir is symlinked into Moodle for
-// development. Resolve config.php via the web document root (the Moodle web root
-// in both the legacy and 5.x `public/` layouts); fall back to the relative path
-// for CLI / non-symlinked installs.
-require_once(
-    (!empty($_SERVER['DOCUMENT_ROOT'])
-        && is_file(rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'))
-        ? rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'
-        : __DIR__ . '/../../config.php'
-);
+require(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 require_once($CFG->dirroot . '/user/selector/lib.php');
-
-local_mcpconnector_ensure_services();
 
 $definitions = local_mcpconnector_get_service_definitions();
 $shortnames = array_column($definitions, 'shortname');
@@ -47,6 +35,20 @@ if (!in_array($service, $shortnames, true) && !empty($shortnames)) {
 }
 
 admin_externalpage_setup('local_mcpconnector_users', '', ['service' => $service]);
+
+// Only once access is established: this creates services when they are missing.
+local_mcpconnector_ensure_services();
+
+// The admin service hands out tokens that can do anything on the site: managing
+// who holds one takes site configuration rights, not just the plugin capability.
+$canmanageservice = $service !== 'mcpconnector_admin'
+    || has_capability('moodle/site:config', context_system::instance());
+$haschange = optional_param('add', false, PARAM_BOOL)
+    || optional_param('remove', false, PARAM_BOOL)
+    || optional_param('syncall', false, PARAM_BOOL);
+if ($haschange && !$canmanageservice) {
+    require_capability('moodle/site:config', context_system::instance());
+}
 
 $serviceid = local_mcpconnector_get_service_id($service);
 if (!$serviceid) {
@@ -63,12 +65,8 @@ $selectoroptions = [
     'searchanywhere' => true,
     'perpage' => 100,
 ];
-$potentialselector = new \local_mcpconnector\selector\potential_users('addselect', $selectoroptions + [
-    'file' => 'local/mcpconnector/classes/selector/potential_users.php',
-]);
-$existingselector = new \local_mcpconnector\selector\existing_users('removeselect', $selectoroptions + [
-    'file' => 'local/mcpconnector/classes/selector/existing_users.php',
-]);
+$potentialselector = new \local_mcpconnector\selector\potential_users('addselect', $selectoroptions);
+$existingselector = new \local_mcpconnector\selector\existing_users('removeselect', $selectoroptions);
 
 $license = local_mcpconnector_get_license_key();
 
@@ -82,6 +80,26 @@ if (optional_param('add', false, PARAM_BOOL) && confirm_sesskey()) {
         );
     }
     $selected = $potentialselector->get_selected_users();
+
+    // One or two panel round trips and an email per user: past a handful that
+    // is a job, not a request.
+    if (count($selected) > LOCAL_MCPCONNECTOR_BULK_SYNC_MAX) {
+        $task = new \local_mcpconnector\task\users_bulk_adhoc();
+        $task->set_custom_data([
+            'operation' => 'add',
+            'service' => $service,
+            'userids' => array_map('intval', array_keys($selected)),
+        ]);
+        $task->set_component('local_mcpconnector');
+        \core\task\manager::queue_adhoc_task($task);
+        redirect(
+            $PAGE->url,
+            get_string('users_bulk_queued', 'local_mcpconnector', count($selected)),
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
+    }
+
     $added = 0;
     $failed = 0;
     $queued = false;
@@ -135,12 +153,40 @@ if (optional_param('remove', false, PARAM_BOOL) && confirm_sesskey()) {
     $selected = $existingselector->get_selected_users();
     $removed = 0;
     $errorcodes = [];
+
+    if (count($selected) > LOCAL_MCPCONNECTOR_BULK_SYNC_MAX) {
+        // Taking the service away is local and immediate; reconciling each key
+        // with the panel is what goes to the background.
+        foreach ($selected as $user) {
+            $DB->delete_records('external_services_users', [
+                'externalserviceid' => $serviceid,
+                'userid' => $user->id,
+            ]);
+            local_mcpconnector_set_user_optout((int) $user->id, $service, true);
+        }
+        $task = new \local_mcpconnector\task\users_bulk_adhoc();
+        $task->set_custom_data([
+            'operation' => 'recalculate',
+            'userids' => array_map('intval', array_keys($selected)),
+        ]);
+        $task->set_component('local_mcpconnector');
+        \core\task\manager::queue_adhoc_task($task);
+        redirect(
+            $PAGE->url,
+            get_string('users_bulk_queued', 'local_mcpconnector', count($selected)),
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
+    }
+
     if ($selected) {
         foreach ($selected as $user) {
             $DB->delete_records('external_services_users', [
                 'externalserviceid' => $serviceid,
                 'userid' => $user->id,
             ]);
+            // Keep the removal in force against the automatic sync.
+            local_mcpconnector_set_user_optout((int) $user->id, $service, true);
             $recalc = local_mcpconnector_recalculate_user_key((int) $user->id);
             // An ok=true result covers both a downgraded key and a clean deletion ('key_deleted').
             // A real failure (e.g. the panel revoke errored) must be surfaced, not swallowed.
@@ -206,7 +252,7 @@ echo html_writer::start_tag('div', [
     'id' => 'addadmisform',
 ]);
 
-echo html_writer::tag('h3', get_string('users_manage', 'local_mcpconnector'), ['class' => 'main']);
+echo $OUTPUT->heading(get_string('users_manage', 'local_mcpconnector'), 2, 'main');
 
 echo html_writer::start_tag('form', ['id' => 'assignform', 'method' => 'post', 'action' => $PAGE->url]);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);

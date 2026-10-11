@@ -32,7 +32,7 @@ require_once($CFG->dirroot . '/user/selector/lib.php');
 /**
  * Selector for existing users.
  */
-class existing_users extends \user_selector_base {
+final class existing_users extends \user_selector_base {
     /** @var array */
     protected $options;
 
@@ -106,7 +106,7 @@ class existing_users extends \user_selector_base {
             }
         }
 
-        $sql = "SELECT u.*
+        $sql = "SELECT " . $this->required_fields_sql('u') . "
                   FROM {external_services_users} esu
                   JOIN {user} u ON u.id = esu.userid
                  WHERE " . implode(' AND ', $wheres) . "
@@ -130,7 +130,6 @@ class existing_users extends \user_selector_base {
     protected function get_options(): array {
         $options = parent::get_options();
         $options['service'] = $this->options['service'] ?? '';
-        $options['file'] = 'local/mcpconnector/classes/selector/existing_users.php';
         return $options;
     }
 }

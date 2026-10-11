@@ -19,19 +19,57 @@ namespace local_mcpconnector;
 /**
  * Event observer for the MCP Connector.
  *
+ * Role and enrolment events fire in bulk (a cohort sync can enrol thousands of
+ * users in one run) and inside other components' transactions, so every
+ * handler only does cheap checks — config reads and at most one primary-key
+ * lookup — and leaves the real work to an ad-hoc task.
+ *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class observer {
+final class observer {
+    /** Role shortnames that can change which MCP service a user gets. */
+    private const RELEVANT_ROLES = ['manager', 'editingteacher', 'teacher', 'noneditingteacher', 'student'];
+
     /**
-     * Loads the plugin library. Done per handler, not at file scope: this
-     * class is autoloaded (included inside core_component's classloader),
-     * where $CFG is out of scope — a top-level require would fatal.
+     * Whether any MCP service has auto-sync on (config reads only).
+     *
+     * @return bool
      */
-    protected static function require_lib(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+    private static function any_auto_sync(): bool {
+        foreach (['admin', 'manager', 'editingteacher', 'teacher', 'student', 'user'] as $role) {
+            if ((int) get_config('local_mcpconnector', 'auto_sync_' . $role) === 1) {
+                return true;
+            }
+        }
+        // Backward compatibility for the legacy global flag.
+        return (int) get_config('local_mcpconnector', 'auto_sync') === 1;
+    }
+
+    /**
+     * Whether a role assignment change can affect the MCP services.
+     *
+     * @param int $roleid
+     * @return bool
+     */
+    private static function role_is_relevant(int $roleid): bool {
+        global $DB;
+        $shortname = $DB->get_field('role', 'shortname', ['id' => $roleid]);
+        return $shortname !== false && in_array($shortname, self::RELEVANT_ROLES, true);
+    }
+
+    /**
+     * Queues the per-user reconciliation.
+     *
+     * @param int $userid
+     * @param array $extra Extra custom data (remove_only, servicefilter).
+     */
+    private static function queue_sync(int $userid, array $extra = []): void {
+        $task = new \local_mcpconnector\task\sync_user_adhoc();
+        $task->set_custom_data(['userid' => $userid] + $extra);
+        $task->set_component('local_mcpconnector');
+        \core\task\manager::queue_adhoc_task($task, true);
     }
 
     /**
@@ -39,33 +77,13 @@ class observer {
      *
      * @param \core\event\role_assigned $event
      */
-    public static function role_assigned(\core\event\role_assigned $event) {
-        global $DB;
-        self::require_lib();
-        $userid = $event->relateduserid;
-        $user = $DB->get_record('user', ['id' => $userid], '*', IGNORE_MISSING);
-
-        if (!$user || !empty($user->deleted) || !empty($user->suspended)) {
+    public static function role_assigned(\core\event\role_assigned $event): void {
+        if (!self::any_auto_sync() || !self::role_is_relevant((int) $event->objectid)) {
             return;
         }
-
-        // Determine which services this role maps to.
-        $effectiveroles = local_mcpconnector_get_effective_roles($userid);
-        foreach ($effectiveroles as $role) {
-            $service = local_mcpconnector_service_for_role($role);
-
-            // Check if auto-sync is enabled for this specific service.
-            if (!local_mcpconnector_is_auto_sync_enabled_for_service($service)) {
-                continue;
-            }
-
-            // Queue a sync task to avoid blocking the web request.
-            $task = new \local_mcpconnector\task\sync_user_adhoc();
-            $task->set_custom_data(['userid' => $userid]);
-            $task->set_component('local_mcpconnector');
-            \core\task\manager::queue_adhoc_task($task, true);
-            break; // Only need to sync once.
-        }
+        // The task checks the account (deleted, suspended) and only touches
+        // services whose auto-sync flag is on.
+        self::queue_sync((int) $event->relateduserid);
     }
 
     /**
@@ -73,37 +91,13 @@ class observer {
      *
      * @param \core\event\role_unassigned $event
      */
-    public static function role_unassigned(\core\event\role_unassigned $event) {
-        global $DB;
-        self::require_lib();
-        $userid = $event->relateduserid;
-        $user = $DB->get_record('user', ['id' => $userid], '*', IGNORE_MISSING);
-
-        if (!$user || !empty($user->deleted) || !empty($user->suspended)) {
+    public static function role_unassigned(\core\event\role_unassigned $event): void {
+        if (!self::any_auto_sync() || !self::role_is_relevant((int) $event->objectid)) {
             return;
         }
-
-        // Check if ANY MCP service has auto-sync enabled.
-        // We need to check all services because we might need to remove a service
-        // even if the user no longer has that role.
-        $definitions = local_mcpconnector_get_service_definitions();
-        $hasanyautosync = false;
-
-        foreach ($definitions as $def) {
-            if (local_mcpconnector_is_auto_sync_enabled_for_service($def['shortname'])) {
-                $hasanyautosync = true;
-                break;
-            }
-        }
-
-        // Only sync if at least one MCP service has auto-sync enabled.
-        if ($hasanyautosync) {
-            // Queue a removal-only sync to avoid blocking the web request.
-            $task = new \local_mcpconnector\task\sync_user_adhoc();
-            $task->set_custom_data(['userid' => $userid, 'remove_only' => true]);
-            $task->set_component('local_mcpconnector');
-            \core\task\manager::queue_adhoc_task($task, true);
-        }
+        // Removal only: losing a role never grants a service here. (The
+        // scheduled sync adds the 'user' service if that is what is left.)
+        self::queue_sync((int) $event->relateduserid, ['remove_only' => true]);
     }
 
     /**
@@ -111,26 +105,12 @@ class observer {
      *
      * @param \core\event\user_created $event
      */
-    public static function user_created(\core\event\user_created $event) {
-        self::require_lib();
-        // Check if auto-sync for 'user' service is enabled.
-        if (!local_mcpconnector_is_auto_sync_enabled_for_service('mcpconnector_user')) {
+    public static function user_created(\core\event\user_created $event): void {
+        if ((int) get_config('local_mcpconnector', 'auto_sync_user') !== 1) {
             return;
         }
-
-        global $DB;
-        $userid = $event->objectid;
-        $user = $DB->get_record('user', ['id' => $userid], '*', IGNORE_MISSING);
-
-        if (!$user || !empty($user->deleted) || !empty($user->suspended)) {
-            return;
-        }
-
-        // Assign user to the 'user' service asynchronously.
-        $task = new \local_mcpconnector\task\sync_user_adhoc();
-        $task->set_custom_data(['userid' => $userid, 'servicefilter' => 'mcpconnector_user']);
-        $task->set_component('local_mcpconnector');
-        \core\task\manager::queue_adhoc_task($task, true);
+        // Assign the user to the 'user' service asynchronously.
+        self::queue_sync((int) $event->objectid, ['servicefilter' => 'mcpconnector_user']);
     }
 
     /**
@@ -138,10 +118,23 @@ class observer {
      *
      * @param \core\event\user_deleted $event
      */
-    public static function user_deleted(\core\event\user_deleted $event) {
-        $userid = $event->objectid;
+    public static function user_deleted(\core\event\user_deleted $event): void {
+        global $DB;
 
-        // Delete all MCP service assignments and keys for this user asynchronously.
+        $userid = (int) $event->objectid;
+
+        // A bulk deletion of thousands of accounts must not queue a task for
+        // each one: only users holding something of ours need the cleanup.
+        $haskeys = $DB->record_exists_select(
+            'local_mcpconnector_keys',
+            "userid = :userid AND status <> 'revoked'",
+            ['userid' => $userid]
+        );
+        $ischat = (int) get_config('local_mcpconnector', 'chat_userid') === $userid;
+        if (!$haskeys && !$ischat && !$DB->record_exists('external_tokens', ['userid' => $userid])) {
+            return;
+        }
+
         $task = new \local_mcpconnector\task\delete_user_keys_adhoc();
         $task->set_custom_data(['userid' => $userid]);
         $task->set_component('local_mcpconnector');

@@ -29,7 +29,7 @@ use core\task\adhoc_task;
 /**
  * Ad-hoc task that reconciles a single user's SLXD services and key.
  */
-class sync_user_adhoc extends adhoc_task {
+final class sync_user_adhoc extends adhoc_task {
     /**
      * Execute the task.
      *
@@ -76,10 +76,15 @@ class sync_user_adhoc extends adhoc_task {
         }
 
         $res = local_mcpconnector_sync_user_auto($user, $servicefilter, $removeonly, $enabledservices);
+        if (($res['error'] ?? '') === 'invalid_license') {
+            // Not transient: retrying cannot validate the license.
+            mtrace('local_mcpconnector: license not validated, sync of user ' . $userid . ' skipped.');
+            return;
+        }
         if ($res && isset($res['ok']) && $res['ok'] === false) {
             // Throw so Moodle retries with backoff; revoke is idempotent and create is
             // guarded by the keep-as-is branch, so a retry cannot double-mint.
-            throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', null, (string) ($res['error'] ?? 'unknown'));
+            throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', (string) ($res['error'] ?? 'unknown'));
         }
     }
 }

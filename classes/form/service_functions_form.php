@@ -32,7 +32,7 @@ require_once($CFG->libdir . '/formslib.php');
 /**
  * Service functions form.
  */
-class service_functions_form extends \moodleform {
+final class service_functions_form extends \moodleform {
     /**
      * Form definition.
      *

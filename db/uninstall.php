@@ -32,7 +32,6 @@ function xmldb_local_mcpconnector_uninstall() {
 
     require_once($CFG->dirroot . '/lib/accesslib.php');
     require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-    require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
 
     // Best-effort: an unreachable panel must never block the uninstall. Errors
     // are already logged with debugging() inside the shared helper.
@@ -51,7 +50,15 @@ function xmldb_local_mcpconnector_uninstall() {
             role_unassign((int) $roleid, $chatuserid, context_system::instance()->id);
         }
         if ($DB->record_exists('user', ['id' => $chatuserid, 'deleted' => 0])) {
-            $DB->set_field('user', 'suspended', 1, ['id' => $chatuserid]);
+            // Through the user API, so the change is logged (user_updated) and
+            // the account's sessions are closed like any suspension.
+            $update = (object) ['id' => $chatuserid, 'suspended' => 1];
+            if (method_exists(\core\user::class, 'update_user')) {
+                \core\user::update_user($update, false, true);
+            } else {
+                require_once($CFG->dirroot . '/user/lib.php');
+                user_update_user($update, false, true);
+            }
         }
     }
 

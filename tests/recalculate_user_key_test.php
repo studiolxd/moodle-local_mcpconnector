@@ -38,7 +38,6 @@ final class recalculate_user_key_test extends \advanced_testcase {
     private function seed_teacher_key(\stdClass $user): int {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        require_once($CFG->dirroot . '/local/mcpconnector/db/service_functions.php');
 
         local_mcpconnector_ensure_services();
         $serviceid = (int) $DB->get_field(

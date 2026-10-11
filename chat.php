@@ -22,17 +22,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-// Load Moodle config. __DIR__ resolves symlinks, so the standard
-// '../../config.php' breaks when this plugin dir is symlinked into Moodle for
-// development. Resolve config.php via the web document root (the Moodle web root
-// in both the legacy and 5.x `public/` layouts); fall back to the relative path
-// for CLI / non-symlinked installs.
-require_once(
-    (!empty($_SERVER['DOCUMENT_ROOT'])
-        && is_file(rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'))
-        ? rtrim($_SERVER['DOCUMENT_ROOT'], '/') . '/config.php'
-        : __DIR__ . '/../../config.php'
-);
+require(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
@@ -40,12 +30,17 @@ admin_externalpage_setup('local_mcpconnector_chat');
 
 $action = optional_param('action', '', PARAM_ALPHANUMEXT);
 $confirm = optional_param('confirm', 0, PARAM_BOOL);
-$check = optional_param('check', 0, PARAM_BOOL);
+// A check calls out to the panel and to this site, and records what it found:
+// not something a cross-site link should be able to trigger.
+$check = optional_param('check', 0, PARAM_BOOL) && confirm_sesskey();
 
 $roleoptions = local_mcpconnector_chat_role_options();
 $licenseok = local_mcpconnector_license_is_valid();
 
 if ($action === 'provision' && confirm_sesskey()) {
+    // A site-wide identity with a system role: site configuration rights only.
+    require_capability('moodle/site:config', context_system::instance());
+
     $role = required_param('role', PARAM_ALPHANUMEXT);
 
     if (!$licenseok) {
@@ -93,10 +88,15 @@ if ($action === 'provision' && confirm_sesskey()) {
 
     $result = local_mcpconnector_chat_provision($role);
     if ($result['ok']) {
+        \local_mcpconnector\event\chat_identity_provisioned::create([
+            'context' => context_system::instance(),
+            'relateduserid' => (int) $result['userid'],
+            'other' => ['role' => $role],
+        ])->trigger();
         // A fresh identity has never been verified: the next page load asks the
         // panel itself rather than claiming success on our own word.
         redirect(
-            new moodle_url('/local/mcpconnector/chat.php', ['check' => 1]),
+            new moodle_url('/local/mcpconnector/chat.php', ['check' => 1, 'sesskey' => sesskey()]),
             get_string('chat_provision_success', 'local_mcpconnector'),
             null,
             \core\output\notification::NOTIFY_SUCCESS
@@ -157,7 +157,7 @@ echo $OUTPUT->header();
 
 local_mcpconnector_print_tabs('chat');
 
-echo html_writer::tag('h3', get_string('chat_heading', 'local_mcpconnector'));
+echo $OUTPUT->heading(get_string('chat_heading', 'local_mcpconnector'), 2);
 echo html_writer::tag('p', get_string('chat_intro', 'local_mcpconnector'));
 
 if (!$licenseok) {
@@ -167,7 +167,7 @@ if (!$licenseok) {
 echo local_mcpconnector_render_panel_changed_notice();
 
 // The status block.
-echo html_writer::tag('h4', get_string('chat_status_heading', 'local_mcpconnector'));
+echo $OUTPUT->heading(get_string('chat_status_heading', 'local_mcpconnector'), 3);
 
 if (local_mcpconnector_chat_userid() === 0 && !$status['registered']) {
     echo $OUTPUT->notification(get_string('chat_status_none', 'local_mcpconnector'), 'info');
@@ -181,9 +181,9 @@ $lines = [];
 
 if ($status['user']) {
     $lines[] = get_string('chat_user_ok', 'local_mcpconnector', (object) [
-        'name' => fullname($status['user']),
-        'username' => $status['user']->username,
-        'email' => $status['user']->email,
+        'name' => s(fullname($status['user'])),
+        'username' => s($status['user']->username),
+        'email' => s($status['user']->email),
     ]);
     // 1.3.0 left this account on `nologin`, which Moodle reads as "disabled":
     // say so plainly instead of showing the account as correct.
@@ -264,13 +264,13 @@ echo html_writer::div(
     $OUTPUT->single_button(
         new moodle_url('/local/mcpconnector/chat.php', ['check' => 1]),
         get_string('chat_check', 'local_mcpconnector'),
-        'get'
+        'post'
     ),
     'mb-3'
 );
 
 // The role choice and the button that does the work.
-echo html_writer::tag('h4', get_string('chat_role_select', 'local_mcpconnector'));
+echo $OUTPUT->heading(get_string('chat_role_select', 'local_mcpconnector'), 3);
 
 if (empty($roleoptions)) {
     echo $OUTPUT->notification(get_string('chat_no_roles', 'local_mcpconnector'), 'notifyproblem');
@@ -300,7 +300,7 @@ echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', '
 echo html_writer::start_tag('p');
 echo html_writer::tag('label', get_string('chat_role_label', 'local_mcpconnector'), [
     'for' => 'local_mcpconnector_chat_role',
-    'class' => 'mr-2',
+    'class' => 'mr-2 me-2',
 ]);
 echo html_writer::select($roleoptions, 'role', $selectedrole, false, [
     'id' => 'local_mcpconnector_chat_role',
@@ -313,7 +313,7 @@ echo html_writer::empty_tag('input', [
     'value' => local_mcpconnector_chat_userid() > 0
         ? get_string('chat_regenerate', 'local_mcpconnector')
         : get_string('chat_create', 'local_mcpconnector'),
-    'disabled' => $licenseok ? null : 'disabled',
+    'disabled' => $licenseok && has_capability('moodle/site:config', context_system::instance()) ? null : 'disabled',
 ]);
 echo html_writer::end_tag('form');
 

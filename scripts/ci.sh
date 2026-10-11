@@ -92,13 +92,14 @@ release=$(sed -n "s/.*\$plugin->release[^']*'\([^']*\)'.*/\1/p" version.php)
 moodle=$(sed -n "s/.*\$release *= *'\([^']*\)'.*/\1/p" "$webroot/version.php" | head -1)
 printf 'local_mcpconnector %s against Moodle %s\n' "${release:-dev}" "${moodle:-?}"
 
-run_phpcs() { "$phpcs" --standard=moodle --runtime-set moodleRoot "$moodleroot" "$@"; }
+# .claude/ holds local agent worktrees (full copies of this repo): never part of the plugin.
+run_phpcs() { "$phpcs" --standard=moodle --runtime-set moodleRoot "$moodleroot" --ignore='*/.claude/*' "$@"; }
 
 if $FIX; then
   step "phpcbf (auto-fixing)"
   # phpcbf exits 1 when it fixed something and 2 when violations remain
   # unfixable — neither is a failure here, the phpcs report below is the gate.
-  "$phpcbf" --standard=moodle --runtime-set moodleRoot "$moodleroot" . || true
+  "$phpcbf" --standard=moodle --runtime-set moodleRoot "$moodleroot" --ignore='*/.claude/*' . || true
 fi
 
 step "phpcs (Moodle coding style)"
@@ -116,7 +117,7 @@ step "php -l (syntax)"
 lint_status=0
 while IFS= read -r -d '' file; do
   php -l "$file" >/dev/null || lint_status=1
-done < <(find . -name '*.php' -not -path './.git/*' -print0)
+done < <(find . -name '*.php' -not -path './.git/*' -not -path './.claude/*' -print0)
 if [[ $lint_status -ne 0 ]]; then
   exit 1
 fi
@@ -124,8 +125,8 @@ ok "php -l: no syntax errors"
 
 if $TESTS; then
   step "PHPUnit"
-  # Moodle 5.2's dependencies cap out at PHP 8.4, so a newer default php would
-  # fail before running a single test.
+  # Moodle 5.2/5.3 dependencies cap out at PHP 8.4, so a newer default php
+  # would fail before running a single test.
   phpbin="php"
   for versioned in /opt/homebrew/opt/php@8.4/bin/php /usr/local/opt/php@8.4/bin/php; do
     [[ -x "$versioned" ]] && phpbin="$versioned" && break

@@ -9,14 +9,26 @@ Checklist para cada ronda de pruebas en el Moodle local. El panel dev corre en
 1. Symlink del plugin (iteración instantánea) — la carpeta destino DEBE
    llamarse `mcpconnector` (frankenstyle `local_mcpconnector`) y el origen es
    la raíz de este repo (ahí está `version.php`). La ruta depende de la
-   versión de Moodle (el plugin soporta **4.2–5.1**): Moodle **5.0** movió el
+   versión de Moodle (el plugin soporta **4.2–5.3**): Moodle **5.1** movió el
    dirroot a `public/`, así que en 5.x los plugins van bajo `public/local/`.
    - **Moodle 4.x** (dirroot = raíz del checkout):
      `ln -s ~/Dev/studiolxd/moodle-local_mcpconnector <moodle>/local/mcpconnector`
    - **Moodle 5.x** (dirroot = `public/`):
      `ln -s ~/Dev/studiolxd/moodle-local_mcpconnector <moodle>/public/local/mcpconnector`
-   Ej. real en este Mac (Moodle 5.2):
+   Ej. real en este Mac (Moodle 5.3):
    `ln -s ~/Dev/studiolxd/moodle-local_mcpconnector ~/Dev/studiolxd/learn/moodle/public/local/mcpconnector`
+
+   **Las páginas cargan `config.php` como cualquier plugin**
+   (`require(__DIR__ . '/../../config.php')`, desde 1.4.0). PHP resuelve el
+   symlink en `__DIR__`, así que con el repo enlazado esa ruta apunta a
+   `~/Dev/config.php`, no al Moodle. Dos salidas, a elegir:
+   - un puente de una línea en `~/Dev/config.php` (fuera del repo, solo en
+     esta máquina):
+     `<?php require('/Users/suvi/Dev/studiolxd/learn/moodle/config.php');`
+   - o invertir el enlace: el repo vive en `public/local/mcpconnector` y el
+     symlink va de `~/Dev/studiolxd/moodle-local_mcpconnector` hacia allí.
+
+   Los tests (CLI) no se ven afectados: no pasan por las páginas.
 2. Panel dev arriba (`pnpm dev`) y sesión iniciada como owner/admin de una
    organización compartida.
 3. En el panel: **Organización → Moodle** → conectar con la URL del Moodle
@@ -77,12 +89,12 @@ Checklist para cada ronda de pruebas en el Moodle local. El panel dev corre en
 
 ## Aviso de licencia pendiente (instalación en limpio)
 
-El plugin no registra `admin_setting_*` (todo vive en páginas propias), así
-que Moodle no enseña nada tras instalar y vuelve a Notifications. Mientras no
-haya licencia válida, `local_mcpconnector_before_standard_top_of_body_html()`
-(callback legacy, auto-mapeado por Moodle al hook
-`\core\hook\output\before_standard_top_of_body_html_generation` en las
-versiones que lo tienen — cubre 4.2 a 5.2 sin `db/hooks.php`) pinta un aviso
+La licencia y el secreto viven en la pestaña License (no son `admin_setting_*`),
+así que Moodle no los pide tras instalar y vuelve a Notifications. Mientras no
+haya licencia válida, `\local_mcpconnector\hook_callbacks::license_notice()`
+(registrado en `db/hooks.php` para el hook
+`\core\hook\output\before_standard_top_of_body_html_generation` en 4.4+, y
+llamado por el callback legacy de `lib.php` en 4.2/4.3) pinta un aviso
 con enlace a la pestaña License en toda página con layout `admin` (incluida
 Notifications) vista por un administrador de sitio.
 
