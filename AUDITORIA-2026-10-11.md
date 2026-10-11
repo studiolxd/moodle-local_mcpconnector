@@ -503,3 +503,27 @@ Ver C2.
 - Revisados en el código fuente de 5.3 y confirmados: C1 (`deprecatedlib.php:736/752`), C2 (`moodlelib.php:7180-7194`), C3 (`task/manager.php`, identityhash), K1 (`lib.php:55` frente a `lib.php:1472`), S1 (`lib.php:2617-2632`), S2/S7 (`authorize.php`) y B1.
 - El resto de los hallazgos proceden de lectura de código, no de ejecución. Los marcados **PLAUSIBLE** dependen de condiciones externas (comportamiento del panel o configuración del sitio).
 - **No ejecutado:** PHPUnit contra 5.3. Requiere instalar un sitio 5.3 con PHP 8.3+ y PostgreSQL 17. Se recomienda hacerlo al añadir 5.3 a la matriz de CI, porque C1 debería hacer fallar cualquier test que cree la cuenta del chat.
+
+---
+
+## 7. Estado tras las correcciones (rama `audit/moodle-5.3`, versión 1.4.0)
+
+Verificado: phpcs sin violaciones y **154 tests PHPUnit en verde sobre Moodle 5.3.0** (PHP 8.4, MariaDB), sin avisos ni deprecaciones. No probado en local contra 4.2: las APIs con alternativa para 4.2 se han comprobado en el código de `MOODLE_402_STABLE`, y la matriz de CI cubre 4.2, 5.2 y 5.3.
+
+**Corregido:**
+- **Compatibilidad 5.3:** C1–C4 y C7–C9. C5, la rama `external_generate_token`, sigue ahí porque solo se puede quitar al subir `requires`.
+- **Seguridad:** S1–S7, S9–S15.
+- **Corrección:** K1–K4.
+- **Rendimiento:** P1–P8 y P10. Purge, del grupo P10, queda pendiente.
+- **Buenas prácticas:** B1–B5, B8, B9 y B10. De B10 quedan pendientes el cifrado de secretos y la limpieza redundante de `uninstall`.
+- **Extra encontrado al probar:** `create_module` emitía un aviso PHP al crear foros.
+
+**Pendiente (decisión de producto o refactor sin cambio funcional):**
+- **S8:** OAuth asigna el servicio aunque el admin no lo haya hecho. ¿Es autoservicio intencionado?
+- **S2 (lado panel):** atar el `state` de OAuth al navegador que lo inició.
+- **P9:** backup y restore asíncronos. Cambia el contrato de la herramienta MCP.
+- **P10:** límite por llamada en `purge_questions`. Cambia el contrato de la herramienta MCP.
+- **B6:** partir `lib.php` en clases.
+- **B7:** pasar las páginas a Mustache + renderers, y la caché MUC del estado de licencia.
+- **K5:** pasos antiguos de upgrade que sobrescriben listas.
+- **Subir `requires` a 4.5 LTS.**
