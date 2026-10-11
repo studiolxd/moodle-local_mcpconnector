@@ -6,8 +6,8 @@ All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
 Moodle 5.3 support, plus the fixes from a full audit (security, correctness,
 performance and Moodle plugin practice). **Database change:** two indexes on
-`local_mcpconnector_keys` (status, timecreated) and a one-off fix of the keys'
-panel fingerprint.
+`local_mcpconnector_keys` (status, timecreated), a one-off fix of the keys'
+panel fingerprint, and a new `local_mcpconnector_jobs` table.
 
 ### Moodle 5.3
 - Supported range is now 4.2–5.3 (`$plugin->supported = [402, 503]`), and CI
@@ -29,6 +29,11 @@ panel fingerprint.
   sessions and every token it held are dropped.
 - **OAuth (`authorize.php`) asks for consent** (POST + sesskey) before issuing
   a token, refuses the guest account, and logs the authorisation.
+- **OAuth no longer grants access by itself.** Only users the administrator
+  assigned to a service, or whose role is covered by auto-sync, may connect
+  (an auto-synced user not yet reached by the cron is synced on consent).
+  Before, any account — students and plain users included — got a token for
+  the service of its role just by signing in.
 - Changing the license or the panel secret, provisioning the chat identity,
   deprovisioning, and managing the admin service now require
   `moodle/site:config` (the plugin's `manage` capability alone could re-pair
@@ -81,6 +86,14 @@ panel fingerprint.
 - `list_question_banks` uses one query instead of one per bank.
 - The service definitions live in an autoloaded class, so the 3,500-line list
   is no longer parsed on every page.
+
+### Added
+- `backup_course` and `restore_course` take an optional `async` flag: the work
+  runs in an ad-hoc task (as the requesting user) and the call returns a
+  `jobid` at once, polled with the new `local_mcpconnector_get_job`. Without
+  the flag nothing changes.
+- `purge_questions` takes an optional `limit` and returns `remaining`, so a
+  large bank can be purged in rounds.
 
 ### Changed
 - Settings are a standard admin settings page (logged, searchable, with

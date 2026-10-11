@@ -514,16 +514,15 @@ Verificado: phpcs sin violaciones y **154 tests PHPUnit en verde sobre Moodle 5.
 - **Compatibilidad 5.3:** C1–C4 y C7–C9. C5, la rama `external_generate_token`, sigue ahí porque solo se puede quitar al subir `requires`.
 - **Seguridad:** S1–S7, S9–S15.
 - **Corrección:** K1–K4.
-- **Rendimiento:** P1–P8 y P10. Purge, del grupo P10, queda pendiente.
+- **Rendimiento:** P1–P10. Backup/restore asíncronos (`async` + `get_job`) y `limit` en `purge_questions`, ambos opcionales.
 - **Buenas prácticas:** B1–B5, B8, B9 y B10. De B10 quedan pendientes el cifrado de secretos y la limpieza redundante de `uninstall`.
 - **Extra encontrado al probar:** `create_module` emitía un aviso PHP al crear foros.
 
-**Pendiente (decisión de producto o refactor sin cambio funcional):**
-- **S8:** OAuth asigna el servicio aunque el admin no lo haya hecho. ¿Es autoservicio intencionado?
-- **S2 (lado panel):** atar el `state` de OAuth al navegador que lo inició.
-- **P9:** backup y restore asíncronos. Cambia el contrato de la herramienta MCP.
-- **P10:** límite por llamada en `purge_questions`. Cambia el contrato de la herramienta MCP.
+- **S8 (decidido: sin autoservicio):** OAuth solo para usuarios asignados por el admin o cubiertos por la sincronización automática.
+
+**Pendiente:**
+- **S2 (lado panel):** atar el `state` de OAuth al navegador. Especificado para el equipo del panel junto con los cambios de catálogo (async, `get_job`, `limit`, `unlock`, códigos de error).
 - **B6:** partir `lib.php` en clases.
 - **B7:** pasar las páginas a Mustache + renderers, y la caché MUC del estado de licencia.
 - **K5:** pasos antiguos de upgrade que sobrescriben listas.
-- **Subir `requires` a 4.5 LTS.**
+- **Subir `requires` a 4.5 LTS:** descartado por ahora (se mantiene 4.2–4.4).

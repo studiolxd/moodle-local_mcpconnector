@@ -52,6 +52,13 @@ final class backup_course extends external_api {
                 VALUE_DEFAULT,
                 0
             ),
+            'async' => new external_value(
+                PARAM_BOOL,
+                'Run in the background: returns a jobid at once; poll local_mcpconnector_get_job '
+                    . 'for the outcome (the upload URL must stay valid until the job runs)',
+                VALUE_DEFAULT,
+                false
+            ),
         ]);
     }
 
@@ -61,9 +68,10 @@ final class backup_course extends external_api {
      * @param int $courseid
      * @param string $uploadurl
      * @param int $includeusers
+     * @param bool $async
      * @return array
      */
-    public static function execute(int $courseid, string $uploadurl, int $includeusers = 0): array {
+    public static function execute(int $courseid, string $uploadurl, int $includeusers = 0, bool $async = false): array {
         global $CFG, $DB, $USER;
 
         require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
@@ -72,10 +80,12 @@ final class backup_course extends external_api {
             'courseid' => $courseid,
             'uploadurl' => $uploadurl,
             'includeusers' => $includeusers,
+            'async' => $async,
         ] = self::validate_parameters(self::execute_parameters(), [
             'courseid' => $courseid,
             'uploadurl' => $uploadurl,
             'includeusers' => $includeusers,
+            'async' => $async,
         ]);
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
@@ -91,7 +101,36 @@ final class backup_course extends external_api {
             \local_mcpconnector\local\reject::because('error_uploadurlhttps');
         }
 
-        [$mbzpath, $filename] = self::create_mbz($course->id, (bool) $includeusers);
+        if ($async) {
+            $jobid = \local_mcpconnector\local\jobs::queue('backup', [
+                'courseid' => (int) $course->id,
+                'uploadurl' => $uploadurl,
+                'includeusers' => (bool) $includeusers,
+            ]);
+            return ['success' => true, 'filename' => '', 'size' => 0, 'status' => 'queued', 'jobid' => $jobid];
+        }
+
+        return self::run((int) $course->id, $uploadurl, (bool) $includeusers) + ['status' => 'done', 'jobid' => 0];
+    }
+
+    /**
+     * Backs the course up and uploads it: the work itself, shared by the
+     * direct call and the background job (which runs it as the same user, so
+     * the capabilities are checked again).
+     *
+     * @param int $courseid
+     * @param string $uploadurl
+     * @param bool $includeusers
+     * @return array{success:bool,filename:string,size:int}
+     */
+    public static function run(int $courseid, string $uploadurl, bool $includeusers): array {
+        $coursecontext = \context_course::instance($courseid);
+        require_capability('moodle/backup:backupcourse', $coursecontext);
+        if ($includeusers) {
+            require_capability('moodle/backup:userinfo', $coursecontext);
+        }
+
+        [$mbzpath, $filename] = self::create_mbz($courseid, $includeusers);
         try {
             $size = (int) filesize($mbzpath);
             // The transfer bucket is the delivery channel, not Moodle's disk.
@@ -191,9 +230,11 @@ final class backup_course extends external_api {
      */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
-            'success' => new external_value(PARAM_BOOL, 'Whether the backup was uploaded'),
-            'filename' => new external_value(PARAM_FILE, 'Backup filename (.mbz)'),
-            'size' => new external_value(PARAM_INT, 'Size in bytes'),
+            'success' => new external_value(PARAM_BOOL, 'Whether the backup was uploaded (async: whether it was queued)'),
+            'filename' => new external_value(PARAM_FILE, 'Backup filename (.mbz); empty when async'),
+            'size' => new external_value(PARAM_INT, 'Size in bytes; 0 when async'),
+            'status' => new external_value(PARAM_ALPHA, 'done, or queued when async', VALUE_OPTIONAL),
+            'jobid' => new external_value(PARAM_INT, 'Async: the job to poll with local_mcpconnector_get_job', VALUE_OPTIONAL),
         ]);
     }
 }

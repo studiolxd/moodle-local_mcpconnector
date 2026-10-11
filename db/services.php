@@ -201,6 +201,13 @@ $functions = [
         'capabilities' => 'moodle/restore:restorecourse',
         'ajax'         => false,
     ],
+    'local_mcpconnector_get_job' => [
+        'classname'    => 'local_mcpconnector\external\get_job',
+        'methodname'   => 'execute',
+        'description'  => 'Status and result of a background job (an async backup_course or restore_course).',
+        'type'         => 'read',
+        'ajax'         => false,
+    ],
     'local_mcpconnector_create_h5p' => [
         'classname'    => 'local_mcpconnector\external\create_h5p',
         'methodname'   => 'execute',

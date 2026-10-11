@@ -413,5 +413,35 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026101100, 'local', 'mcpconnector');
     }
 
+    if ($oldversion < 2026101101) {
+        // 1.4.0: background jobs for async course backup/restore, and the new
+        // local_mcpconnector_get_job function in the role services. Additive:
+        // the services keep every change the administrator made.
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('local_mcpconnector_jobs');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('type', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('status', XMLDB_TYPE_CHAR, '16', null, XMLDB_NOTNULL, null, 'queued');
+        $table->add_field('params', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('result', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('error', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('userid', XMLDB_KEY_FOREIGN, ['userid'], 'user', ['id']);
+        $table->add_index('timemodified', XMLDB_INDEX_NOTUNIQUE, ['timemodified']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        require_once($CFG->libdir . '/upgradelib.php');
+        external_update_descriptions('local_mcpconnector');
+        local_mcpconnector_ensure_services();
+        local_mcpconnector_add_missing_plugin_functions();
+
+        upgrade_plugin_savepoint(true, 2026101101, 'local', 'mcpconnector');
+    }
+
     return true;
 }

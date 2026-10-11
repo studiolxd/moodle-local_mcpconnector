@@ -25,6 +25,10 @@
  * through the browser), then bounce the browser to the panel's one-time
  * callback to complete the OAuth flow.
  *
+ * Only users the administrator has given access may connect: assigned to one
+ * of the plugin's services by hand (Users tab), or covered by the automatic
+ * sync of their role. Signing in is not a way to grant oneself access.
+ *
  * Nothing is issued on a plain GET: a signed state proves the request started
  * at the panel, not that the person whose session is open here started it. The
  * consent form (POST + sesskey) is what stops a link someone else generated
@@ -63,16 +67,8 @@ if ($panelsecret === '' || !local_mcpconnector_verify_oauth_state($state, $panel
 }
 
 $userid = (int) $USER->id;
-
-// Effective role -> target role-scoped service; refuse if not eligible.
-$roles = local_mcpconnector_get_effective_roles($userid);
-$primaryrole = local_mcpconnector_primary_role_for_roles($roles);
-$shortname = local_mcpconnector_service_for_role($primaryrole);
-
-if (!local_mcpconnector_user_is_eligible_for_service($userid, $shortname)) {
-    throw new moodle_exception('authorize_error_not_eligible', 'local_mcpconnector');
-}
-
+// Works out the service only; the auto-sync, if it applies, waits for consent.
+[$shortname, $roles] = local_mcpconnector_oauth_service_for_user($userid, false);
 $idmap = local_mcpconnector_get_service_id_map();
 $serviceid = isset($idmap[$shortname]) ? (int) $idmap[$shortname] : 0;
 if ($serviceid <= 0) {
@@ -121,8 +117,14 @@ if (!$confirm) {
 
 require_sesskey();
 
-// Ensure the user is authorised for the service, then mint (or reuse) their token.
-local_mcpconnector_authorize_user_for_service($userid, $serviceid);
+// Consent given: now apply the auto-sync, if that is how this user gets access.
+[$shortname, $roles] = local_mcpconnector_oauth_service_for_user($userid);
+$serviceid = (int) ($idmap[$shortname] ?? 0);
+if ($serviceid <= 0) {
+    throw new moodle_exception('authorize_error_no_service', 'local_mcpconnector');
+}
+
+// Reuse the user's token for that service (the one behind their key), or mint it.
 $token = local_mcpconnector_get_user_service_token($userid, $serviceid);
 if (!$token) {
     $token = local_mcpconnector_rotate_user_token($userid, $serviceid, 0);

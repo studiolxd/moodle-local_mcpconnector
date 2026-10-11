@@ -63,6 +63,13 @@ final class restore_course extends external_api {
                 VALUE_DEFAULT,
                 ''
             ),
+            'async' => new external_value(
+                PARAM_BOOL,
+                'Run in the background: returns a jobid at once; poll local_mcpconnector_get_job '
+                    . 'for the new course (the file URL must stay valid until the job runs)',
+                VALUE_DEFAULT,
+                false
+            ),
         ]);
     }
 
@@ -73,13 +80,15 @@ final class restore_course extends external_api {
      * @param int $categoryid
      * @param string $fullname
      * @param string $shortname
+     * @param bool $async
      * @return array
      */
     public static function execute(
         string $fileurl,
         int $categoryid,
         string $fullname = '',
-        string $shortname = ''
+        string $shortname = '',
+        bool $async = false
     ): array {
         global $DB;
 
@@ -88,25 +97,70 @@ final class restore_course extends external_api {
             'categoryid' => $categoryid,
             'fullname' => $fullname,
             'shortname' => $shortname,
+            'async' => $async,
         ] = self::validate_parameters(self::execute_parameters(), [
             'fileurl' => $fileurl,
             'categoryid' => $categoryid,
             'fullname' => $fullname,
             'shortname' => $shortname,
+            'async' => $async,
         ]);
 
         $category = $DB->get_record('course_categories', ['id' => $categoryid], '*', MUST_EXIST);
-        $catcontext = \context_coursecat::instance($category->id);
+        self::validate_context(\context_coursecat::instance($category->id));
+        self::require_restore_rights((int) $category->id);
 
-        self::validate_context($catcontext);
+        // Fail fast, before downloading anything.
+        self::require_free_shortname($shortname);
+
+        if ($async) {
+            $jobid = \local_mcpconnector\local\jobs::queue('restore', [
+                'fileurl' => $fileurl,
+                'categoryid' => (int) $category->id,
+                'fullname' => $fullname,
+                'shortname' => $shortname,
+            ]);
+            return [
+                'courseid' => 0,
+                'fullname' => $fullname,
+                'shortname' => $shortname,
+                'status' => 'queued',
+                'jobid' => $jobid,
+            ];
+        }
+
+        return self::run($fileurl, (int) $category->id, $fullname, $shortname) + ['status' => 'done', 'jobid' => 0];
+    }
+
+    /**
+     * The capabilities a restore into a category takes.
+     *
+     * @param int $categoryid
+     */
+    private static function require_restore_rights(int $categoryid): void {
+        $catcontext = \context_coursecat::instance($categoryid);
         require_capability('moodle/course:create', $catcontext);
         require_capability('moodle/restore:restorecourse', $catcontext);
         // The archive arrives as a file the user provides, which core's
         // restore UI only allows with uploadfile (backup/restorefile.php).
         require_capability('moodle/restore:uploadfile', $catcontext);
+    }
 
-        // Fail fast, before downloading anything.
-        self::require_free_shortname($shortname);
+    /**
+     * Fetches the archive and restores it: the work itself, shared by the
+     * direct call and the background job (which runs it as the same user, so
+     * the capabilities are checked again).
+     *
+     * @param string $fileurl
+     * @param int $categoryid
+     * @param string $fullname
+     * @param string $shortname
+     * @return array{courseid:int,fullname:string,shortname:string}
+     */
+    public static function run(string $fileurl, int $categoryid, string $fullname, string $shortname): array {
+        global $DB;
+
+        self::require_restore_rights($categoryid);
 
         $mbzpath = \local_mcpconnector\local\url_file::fetch_to_temp($fileurl);
         try {
@@ -281,6 +335,8 @@ final class restore_course extends external_api {
             'courseid' => new external_value(PARAM_INT, 'The new course id'),
             'fullname' => new external_value(PARAM_TEXT, 'The new course full name'),
             'shortname' => new external_value(PARAM_TEXT, 'The new course short name'),
+            'status' => new external_value(PARAM_ALPHA, 'done, or queued when async (courseid is then 0)', VALUE_OPTIONAL),
+            'jobid' => new external_value(PARAM_INT, 'Async: the job to poll with local_mcpconnector_get_job', VALUE_OPTIONAL),
         ]);
     }
 }

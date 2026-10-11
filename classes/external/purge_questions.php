@@ -68,6 +68,14 @@ final class purge_questions extends external_api {
                 VALUE_DEFAULT,
                 0
             ),
+            'limit' => new external_value(
+                PARAM_INT,
+                'Process at most this many questions in this call (0 = all, the default). With a limit, '
+                    . 'call again while "remaining" is above 0; categories are only deleted on the call that '
+                    . 'leaves nothing remaining',
+                VALUE_DEFAULT,
+                0
+            ),
         ]);
     }
 
@@ -78,13 +86,15 @@ final class purge_questions extends external_api {
      * @param array $questionids
      * @param int $includesubcategories
      * @param int $deletecategories
+     * @param int $limit
      * @return array
      */
     public static function execute(
         ?int $categoryid = null,
         array $questionids = [],
         int $includesubcategories = 1,
-        int $deletecategories = 0
+        int $deletecategories = 0,
+        int $limit = 0
     ): array {
         global $CFG, $DB;
 
@@ -95,16 +105,25 @@ final class purge_questions extends external_api {
             'questionids' => $questionids,
             'includesubcategories' => $includesubcategories,
             'deletecategories' => $deletecategories,
+            'limit' => $limit,
         ] = self::validate_parameters(self::execute_parameters(), [
             'categoryid' => $categoryid,
             'questionids' => $questionids,
             'includesubcategories' => $includesubcategories,
             'deletecategories' => $deletecategories,
+            'limit' => $limit,
         ]);
 
         if (($categoryid === null) === ($questionids === [])) {
             \local_mcpconnector\local\reject::because('error_purgeonetarget');
         }
+        if ($limit < 0) {
+            \local_mcpconnector\local\reject::because('error_limitnegative');
+        }
+        // Each question deletion cascades through files, tags, versions and
+        // attempts: a large bank can outlast the request. A limit lets the
+        // caller work through it in rounds.
+        $budget = $limit > 0 ? $limit : PHP_INT_MAX;
 
         $deleted = 0;
         $hidden = 0;
@@ -112,7 +131,9 @@ final class purge_questions extends external_api {
         $skipped = [];
 
         if ($questionids !== []) {
-            foreach ($questionids as $questionid) {
+            $questionids = array_values(array_unique($questionids));
+            $batch = array_slice($questionids, 0, min($budget, count($questionids)));
+            foreach ($batch as $questionid) {
                 $catid = self::question_category_id($questionid);
                 $cat = $DB->get_record('question_categories', ['id' => $catid], '*', MUST_EXIST);
                 self::require_editall($cat->contextid);
@@ -123,6 +144,7 @@ final class purge_questions extends external_api {
                 'questionshidden' => $hidden,
                 'categoriesdeleted' => 0,
                 'skippedcategories' => [],
+                'remaining' => count($questionids) - count($batch),
             ];
         }
 
@@ -149,24 +171,44 @@ final class purge_questions extends external_api {
             }
         }
 
+        // With a limit, questions already hidden (in use by a quiz) are left
+        // out: deleting them again would only hide them again, and the caller
+        // would never see "remaining" reach 0.
+        $pendingsql = "SELECT q.id
+                         FROM {question} q
+                         JOIN {question_versions} qv ON qv.questionid = q.id
+                         JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+                        WHERE qbe.questioncategoryid = ?"
+            . ($limit > 0 ? " AND qv.status <> 'hidden'" : '');
+
         foreach ($catids as $catid) {
-            $qids = $DB->get_fieldset_sql(
-                "SELECT q.id
-                   FROM {question} q
-                   JOIN {question_versions} qv ON qv.questionid = q.id
-                   JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
-                  WHERE qbe.questioncategoryid = ?",
-                [$catid]
-            );
+            if ($budget <= 0) {
+                break;
+            }
+            $qids = array_keys($DB->get_records_sql($pendingsql, [$catid], 0, $budget === PHP_INT_MAX ? 0 : $budget));
             foreach ($qids as $qid) {
                 self::delete_question((int) $qid, $deleted, $hidden);
+                $budget--;
             }
             // In-use questions got hidden, not deleted; this clears the ones
             // whose last reference has since gone.
             \qbank_managecategories\helper::question_remove_stale_questions_from_category($catid);
         }
 
-        if ($deletecategories) {
+        $remaining = 0;
+        if ($limit > 0) {
+            [$insql, $inparams] = $DB->get_in_or_equal($catids);
+            $remaining = (int) $DB->count_records_sql(
+                "SELECT COUNT(q.id)
+                   FROM {question} q
+                   JOIN {question_versions} qv ON qv.questionid = q.id
+                   JOIN {question_bank_entries} qbe ON qbe.id = qv.questionbankentryid
+                  WHERE qbe.questioncategoryid {$insql} AND qv.status <> 'hidden'",
+                $inparams
+            );
+        }
+
+        if ($deletecategories && $remaining === 0) {
             \local_mcpconnector\local\compat::require_category_manager(
                 'local_mcpconnector_purge_questions (deletecategories)'
             );
@@ -197,6 +239,7 @@ final class purge_questions extends external_api {
             'questionshidden' => $hidden,
             'categoriesdeleted' => $categoriesdeleted,
             'skippedcategories' => $skipped,
+            'remaining' => $remaining,
         ];
     }
 
@@ -264,6 +307,11 @@ final class purge_questions extends external_api {
                 'categoryid' => new external_value(PARAM_INT, 'Category that could not be deleted'),
                 'reason' => new external_value(PARAM_RAW, 'Why'),
             ])),
+            'remaining' => new external_value(
+                PARAM_INT,
+                'With a limit: questions still to process (call again while above 0); 0 otherwise',
+                VALUE_OPTIONAL
+            ),
         ]);
     }
 }

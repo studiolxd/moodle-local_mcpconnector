@@ -694,6 +694,97 @@ function local_mcpconnector_user_is_eligible_for_service(int $userid, string $sh
 }
 
 /**
+ * The plugin services a user is assigned to, in definition order.
+ *
+ * @param int $userid
+ * @return string[] Service shortnames.
+ */
+function local_mcpconnector_get_assigned_services(int $userid): array {
+    global $DB;
+
+    $idmap = local_mcpconnector_get_service_id_map();
+    if (empty($idmap)) {
+        return [];
+    }
+    [$insql, $params] = $DB->get_in_or_equal(array_values($idmap), SQL_PARAMS_NAMED);
+    $params['userid'] = $userid;
+    $ids = array_map('intval', $DB->get_fieldset_select(
+        'external_services_users',
+        'externalserviceid',
+        "userid = :userid AND externalserviceid {$insql}",
+        $params
+    ));
+
+    $assigned = [];
+    foreach ($idmap as $shortname => $id) {
+        if (in_array((int) $id, $ids, true)) {
+            $assigned[] = $shortname;
+        }
+    }
+    return $assigned;
+}
+
+/**
+ * The service an OAuth connection gets its token for, or an exception.
+ *
+ * OAuth is not a way to grant oneself access: only a user the administrator
+ * assigned to a plugin service (Users tab) or whose role is covered by the
+ * automatic sync may connect. A user covered by auto-sync whose turn in the
+ * scheduled sync has not come yet is synced now — exactly what the sync would
+ * do, nothing more (opt-outs and flag-off services still apply).
+ *
+ * @param int $userid
+ * @param bool $apply False to only work out the answer (the consent page,
+ *             a GET): the auto-sync then happens once the user confirms.
+ * @return array{0:string,1:string[]} [service shortname, roles of the assigned services]
+ * @throws moodle_exception authorize_error_not_assigned / authorize_error_not_eligible
+ */
+function local_mcpconnector_oauth_service_for_user(int $userid, bool $apply = true): array {
+    global $DB;
+
+    if (isguestuser($userid) || local_mcpconnector_is_chat_user($userid)) {
+        throw new moodle_exception('authorize_error_not_eligible', 'local_mcpconnector');
+    }
+
+    $assigned = local_mcpconnector_get_assigned_services($userid);
+    if (empty($assigned) && local_mcpconnector_license_is_valid()) {
+        $enabled = local_mcpconnector_get_auto_sync_enabled_services();
+        if (!empty($enabled) && $apply) {
+            local_mcpconnector_sync_user_auto(
+                $DB->get_record('user', ['id' => $userid], '*', MUST_EXIST),
+                null,
+                false,
+                $enabled
+            );
+            $assigned = local_mcpconnector_get_assigned_services($userid);
+        } else if (!empty($enabled)) {
+            $idmap = local_mcpconnector_get_service_id_map();
+            [$toadd] = local_mcpconnector_plan_service_changes(
+                local_mcpconnector_get_effective_roles($userid),
+                [],
+                $idmap,
+                null,
+                false,
+                $enabled,
+                local_mcpconnector_get_user_optouts($userid)
+            );
+            foreach ($idmap as $shortname => $id) {
+                if (in_array((int) $id, $toadd, true)) {
+                    $assigned[] = $shortname;
+                }
+            }
+        }
+    }
+    if (empty($assigned)) {
+        throw new moodle_exception('authorize_error_not_assigned', 'local_mcpconnector');
+    }
+
+    // The token goes to the user's main service, as for their emailed key.
+    $roles = array_map('local_mcpconnector_role_from_service', $assigned);
+    return [local_mcpconnector_service_for_role(local_mcpconnector_primary_role_for_roles($roles)), $roles];
+}
+
+/**
  * Maps a role name to the corresponding SLXD service shortname.
  *
  * @param string $role

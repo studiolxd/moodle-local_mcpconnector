@@ -82,6 +82,17 @@ final class provider implements
             'expiresat' => 'privacy:metadata:moodlemcp:expiresat',
         ], 'privacy:metadata:moodlemcp');
 
+        $collection->add_database_table('local_mcpconnector_jobs', [
+            'userid' => 'privacy:metadata:jobs:userid',
+            'type' => 'privacy:metadata:jobs:type',
+            'status' => 'privacy:metadata:jobs:status',
+            'params' => 'privacy:metadata:jobs:params',
+            'result' => 'privacy:metadata:jobs:result',
+            'error' => 'privacy:metadata:jobs:error',
+            'timecreated' => 'privacy:metadata:jobs:timecreated',
+            'timemodified' => 'privacy:metadata:jobs:timemodified',
+        ], 'privacy:metadata:jobs');
+
         $collection->add_user_preference(
             'local_mcpconnector_optout',
             'privacy:metadata:preference:optout'
@@ -116,7 +127,10 @@ final class provider implements
     public static function get_contexts_for_userid(int $userid): contextlist {
         global $DB;
         $contextlist = new contextlist();
-        if ($DB->record_exists('local_mcpconnector_keys', ['userid' => $userid])) {
+        if (
+            $DB->record_exists('local_mcpconnector_keys', ['userid' => $userid])
+            || $DB->record_exists('local_mcpconnector_jobs', ['userid' => $userid])
+        ) {
             $contextlist->add_system_context();
         }
         return $contextlist;
@@ -136,6 +150,11 @@ final class provider implements
             'SELECT userid FROM {local_mcpconnector_keys}',
             []
         );
+        $userlist->add_from_sql(
+            'userid',
+            'SELECT userid FROM {local_mcpconnector_jobs}',
+            []
+        );
     }
 
     /**
@@ -149,13 +168,23 @@ final class provider implements
             if (!$context instanceof context_system) {
                 continue;
             }
-            $rows = $DB->get_records(
-                'local_mcpconnector_keys',
-                ['userid' => $contextlist->get_user()->id]
-            );
-            if (!$rows) {
+            $userid = (int) $contextlist->get_user()->id;
+            $rows = $DB->get_records('local_mcpconnector_keys', ['userid' => $userid]);
+            $jobs = $DB->get_records('local_mcpconnector_jobs', ['userid' => $userid]);
+            if (!$rows && !$jobs) {
                 continue;
             }
+            $jobdata = array_values(array_map(static function ($job) {
+                return (object) [
+                    'type' => $job->type,
+                    'status' => $job->status,
+                    'params' => $job->params,
+                    'result' => $job->result,
+                    'error' => $job->error,
+                    'timecreated' => userdate($job->timecreated),
+                    'timemodified' => userdate($job->timemodified),
+                ];
+            }, $jobs));
             $data = array_values(array_map(static function ($row) {
                 return (object) [
                     'panelkeyid' => $row->panelkeyid,
@@ -170,7 +199,7 @@ final class provider implements
             }, $rows));
             writer::with_context($context)->export_data(
                 [get_string('pluginname', 'local_mcpconnector')],
-                (object) ['keys' => $data]
+                (object) ['keys' => $data, 'jobs' => $jobdata]
             );
         }
     }
@@ -192,6 +221,7 @@ final class provider implements
                 self::revoke_external_keys((int) $userid);
             }
             $DB->delete_records('local_mcpconnector_keys');
+            $DB->delete_records('local_mcpconnector_jobs');
         }
     }
 
@@ -207,6 +237,7 @@ final class provider implements
                 $userid = (int) $contextlist->get_user()->id;
                 self::revoke_external_keys($userid);
                 $DB->delete_records('local_mcpconnector_keys', ['userid' => $userid]);
+                $DB->delete_records('local_mcpconnector_jobs', ['userid' => $userid]);
             }
         }
     }
@@ -247,6 +278,7 @@ final class provider implements
             }
             [$insql, $params] = $DB->get_in_or_equal($userids);
             $DB->delete_records_select('local_mcpconnector_keys', "userid $insql", $params);
+            $DB->delete_records_select('local_mcpconnector_jobs', "userid $insql", $params);
         }
     }
 }

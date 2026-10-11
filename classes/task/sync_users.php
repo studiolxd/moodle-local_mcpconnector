@@ -66,6 +66,10 @@ final class sync_users extends scheduled_task {
         if ($purged > 0) {
             mtrace('MCP Connector: purged ' . $purged . ' revoked key record(s) older than a year.');
         }
+        $purged = \local_mcpconnector\local\jobs::purge_old();
+        if ($purged > 0) {
+            mtrace('MCP Connector: purged ' . $purged . ' finished background job(s).');
+        }
 
         // Only provision to services whose per-service auto-sync flag is on. Passing the
         // enabled set down prevents mass-provisioning users to flag-off services.
