@@ -27,6 +27,7 @@ namespace local_mcpconnector;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector_recalculate_user_key
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_recalculate_user_key')]
 final class recalculate_user_key_test extends \advanced_testcase {
     /**
      * Seeds the plugin services and assigns the user to the teacher one,

@@ -33,6 +33,8 @@ namespace local_mcpconnector;
  * @covers     \xmldb_local_mcpconnector_install
  * @covers     \local_mcpconnector_add_missing_plugin_functions
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_install')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_add_missing_plugin_functions')]
 final class service_functions_install_test extends \advanced_testcase {
     /**
      * Loads the plugin library and install hook.

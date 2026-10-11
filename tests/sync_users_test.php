@@ -14,7 +14,6 @@
 // You should have received a copy of the GNU General Public License
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
-
 namespace local_mcpconnector;
 
 /**
@@ -174,9 +173,9 @@ final class sync_users_test extends \advanced_testcase {
         $this->assertFalse(local_mcpconnector_user_sync_is_settled([$sid], $idmap, [], [$key]));
         $this->assertFalse(local_mcpconnector_user_sync_is_settled([], $idmap, [$sid], []));
         $this->assertFalse(local_mcpconnector_user_sync_is_settled([$sid], $idmap, [$sid], [$key, $key]));
-        $this->assertFalse(local_mcpconnector_user_sync_is_settled(
-            [$sid], $idmap, [$sid], [(object) (['status' => 'suspended'] + (array) $key)]
-        ));
+        $suspended = clone $key;
+        $suspended->status = 'suspended';
+        $this->assertFalse(local_mcpconnector_user_sync_is_settled([$sid], $idmap, [$sid], [$suspended]));
         $expiring = clone $key;
         $expiring->expiresat = time() + HOURSECS;
         $this->assertFalse(local_mcpconnector_user_sync_is_settled([$sid], $idmap, [$sid], [$expiring]));
@@ -279,8 +278,12 @@ final class sync_users_test extends \advanced_testcase {
         $this->setup_plugin();
         $user = $this->getDataGenerator()->create_user();
         $old = time() - LOCAL_MCPCONNECTOR_REVOKED_RETENTION - DAYSECS;
-        foreach (['old-revoked' => ['revoked', $old], 'new-revoked' => ['revoked', time()], 'old-active' => ['active', $old]]
-                as $id => [$status, $modified]) {
+        $rows = [
+            'old-revoked' => ['revoked', $old],
+            'new-revoked' => ['revoked', time()],
+            'old-active' => ['active', $old],
+        ];
+        foreach ($rows as $id => [$status, $modified]) {
             $DB->insert_record('local_mcpconnector_keys', (object) [
                 'userid' => $user->id,
                 'panelkeyid' => $id,

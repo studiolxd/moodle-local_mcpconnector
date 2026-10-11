@@ -36,6 +36,12 @@ namespace local_mcpconnector;
  * @covers     \local_mcpconnector_key_is_foreign
  * @covers     \local_mcpconnector_regenerate_keys_for_users
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_panel_fingerprint')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_note_panel_fingerprint')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_count_foreign_keys')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_get_foreign_key_userids')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_key_is_foreign')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_regenerate_keys_for_users')]
 final class panel_migration_test extends \advanced_testcase {
     /**
      * Points the plugin at a panel and marks the license validated.

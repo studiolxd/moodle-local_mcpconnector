@@ -26,6 +26,7 @@ namespace local_mcpconnector;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector_verify_oauth_state
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_verify_oauth_state')]
 final class oauth_state_test extends \advanced_testcase {
     /** @var string The per-install panel secret used to sign. */
     private const SECRET = 'mcpk_test_secret_0123456789abcdef';

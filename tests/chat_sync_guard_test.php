@@ -31,6 +31,10 @@ namespace local_mcpconnector;
  * @covers     \local_mcpconnector_sync_user_auto
  * @covers     \local_mcpconnector_delete_user_keys
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_is_chat_user')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_recalculate_user_key')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_sync_user_auto')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_delete_user_keys')]
 final class chat_sync_guard_test extends \advanced_testcase {
     /**
      * Loads the plugin library, seeds its services and the chat account.

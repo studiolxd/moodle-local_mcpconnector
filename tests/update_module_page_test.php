@@ -37,6 +37,7 @@ require_once($CFG->dirroot . '/local/mcpconnector/tests/fixtures/wakeup_probe.ph
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\update_module
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\update_module::class)]
 final class update_module_page_test extends \advanced_testcase {
     /**
      * Creates a page whose display options are stored as the given raw string.

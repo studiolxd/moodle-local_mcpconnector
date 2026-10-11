@@ -2,6 +2,98 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.4.0 — 2026-10-11
+
+Moodle 5.3 support, plus the fixes from a full audit (security, correctness,
+performance and Moodle plugin practice). **Database change:** two indexes on
+`local_mcpconnector_keys` (status, timecreated) and a one-off fix of the keys'
+panel fingerprint.
+
+### Moodle 5.3
+- Supported range is now 4.2–5.3 (`$plugin->supported = [402, 503]`), and CI
+  runs `MOODLE_503_STABLE` on PHP 8.3/8.4 with PostgreSQL 17 and MariaDB 11.4.
+- The chat service account is created and repaired with
+  `\core\user::create_user()` / `update_user()` when available:
+  `user_create_user()` / `user_update_user()` are deprecated in 5.3.
+- The "no working license" banner is registered in `db/hooks.php`
+  (`before_standard_top_of_body_html_generation`). The legacy `lib.php`
+  callback stays for 4.2/4.3; 4.4+ no longer prints a "should be migrated"
+  debugging notice on every page.
+- Tests carry PHPUnit `#[CoversClass]`/`#[CoversFunction]` attributes (PHPUnit
+  11 deprecates doc-comment metadata).
+
+### Security
+- **The chat identity only adopts an account the plugin created** (the
+  `.invalid` mailbox and the no-password sentinel). Any other account holding
+  the username is refused instead of being given a system role; on adoption its
+  sessions and every token it held are dropped.
+- **OAuth (`authorize.php`) asks for consent** (POST + sesskey) before issuing
+  a token, refuses the guest account, and logs the authorisation.
+- Changing the license or the panel secret, provisioning the chat identity,
+  deprovisioning, and managing the admin service now require
+  `moodle/site:config` (the plugin's `manage` capability alone could re-pair
+  the site with another panel connection).
+- `issue_badge` follows core's manual-award rules (manual criterion, the
+  issuer's role, course badges enabled, recipient enrolled).
+- Every activity creator checks `mod/X:addinstance` and that the module is
+  enabled; `sectionnum` is bounded by `moodlecourse/maxsections`.
+- `restore_course` requires `moodle/restore:uploadfile`; visibility changes
+  require `activityvisibility`/`sectionvisibility`.
+- URL downloads stop at 512 MiB while downloading, not after.
+- Chat "Check now" and the license re-check are POST + sesskey; panel error
+  codes and user names are escaped in notifications.
+
+### Fixed
+- **Panel-change detection was off since 1.3.5**: the fingerprint read the
+  (now hidden) `panel_url` setting and came out empty. It uses the URL the
+  plugin actually talks to; the upgrade stamps the keys minted meanwhile. The
+  key email's docs link was empty for the same reason.
+- An administrator's revoke (Keys) or removal (Users) is no longer undone by
+  the automatic sync within the half hour (kept as a per-service user
+  preference; assigning the service by hand lifts it).
+- `set_course_completion` refuses to wipe learners' completion when the
+  criteria are locked, unless `unlock=true`.
+- `backup_course` no longer fails for non-managers (locked settings are left
+  alone); a failed restore deletes the half-restored course and its temp dir.
+- `update_assign`/`update_module` keep the multi-marker settings (5.2+); scales
+  from another course and invalid aggregations are rejected.
+- `create_module` no longer triggers a PHP warning when creating a forum.
+- Privacy: the external-location metadata matches what is really sent, the
+  table's remaining fields and the opt-out preference are declared and
+  exported, and wiping the system context revokes the keys on the panel first.
+- Tasks no longer retry forever on errors no retry can fix (invalid license).
+- The Users tab no longer misses site administrators beyond the first 100
+  users, and no longer creates services before checking access.
+
+### Performance
+- **The scheduled sync works in batches**: roles, assignments, tokens, keys
+  and opt-outs are read for 500 users at a time, only users whose services or
+  key need a change go through the full per-user sync, users who cannot be
+  affected are skipped in SQL, and a 10-minute budget with a remembered
+  position spreads a large site over several runs.
+- Effective roles take one query instead of five; observers only do config
+  reads and one lookup before queueing; deleting users without keys queues
+  nothing.
+- Bulk add/remove on the Users tab and bulk key regeneration run in ad-hoc
+  tasks (regeneration in batches of 50, idempotent).
+- Service function lists are written in bulk; the Keys tab no longer loads the
+  whole table or one user per row; revoked keys older than a year are purged.
+- `list_question_banks` uses one query instead of one per bank.
+- The service definitions live in an autoloaded class, so the 3,500-line list
+  is no longer parsed on every page.
+
+### Changed
+- Settings are a standard admin settings page (logged, searchable, with
+  defaults); `settings_page.php` is gone.
+- Pages load `config.php` the standard way (see TESTING.md for symlinked
+  development checkouts).
+- Webservice errors are translatable strings (`error_*`, en and es) instead of
+  English text; their content is unchanged.
+- Key actions, license changes, deprovisioning, chat provisioning and OAuth
+  authorisations are logged as events.
+- Bootstrap 5 classes alongside the Bootstrap 4 ones, heading levels, row
+  headers and per-row button labels for screen readers.
+
 ## 1.3.5 — 2026-09-29
 
 Less to configure by hand: the panel URL and the MCP endpoint URL were the two

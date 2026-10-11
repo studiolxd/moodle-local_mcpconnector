@@ -40,11 +40,14 @@ class create_module extends external_api {
      * real usage surfaces modules whose *_add_instance expects more.
      */
     private const MODULE_DEFAULTS = [
+        // The whole-forum grade (grade_forum) is read unconditionally by
+        // forum_grade_item_update(); 0 = not graded.
         'forum' => [
             'type' => 'general',
             'forcesubscribe' => 0,
             'assessed' => 0,
             'scale' => 0,
+            'grade_forum' => 0,
         ],
         // These are read unconditionally by page_add_instance (mod/page/lib.php).
         // Display 0 = RESOURCELIB_DISPLAY_AUTO; contentformat 1 = HTML.

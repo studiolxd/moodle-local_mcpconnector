@@ -35,6 +35,13 @@ namespace local_mcpconnector;
  * @covers     \local_mcpconnector_chat_role_options
  * @covers     \local_mcpconnector_panel_list_keys
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_chat_ensure_user')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_chat_repair_user')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_chat_auth_is_usable')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_chat_assign_role')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_chat_status')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_chat_role_options')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_panel_list_keys')]
 final class chat_identity_test extends \advanced_testcase {
     /**
      * Loads the plugin library and seeds its services.

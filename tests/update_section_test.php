@@ -27,6 +27,7 @@ use local_mcpconnector\external\update_section;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\external\update_section
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\external\update_section::class)]
 final class update_section_test extends \advanced_testcase {
     public function test_updates_name_summary_and_visible(): void {
         global $DB;

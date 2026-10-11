@@ -30,6 +30,7 @@ namespace local_mcpconnector;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector_role_from_service
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_role_from_service')]
 final class roles_test extends \advanced_testcase {
     /** @var string[] The six roles the panel's enum accepts. */
     private const ROLES = ['admin', 'manager', 'editingteacher', 'teacher', 'student', 'user'];

@@ -30,6 +30,8 @@ namespace local_mcpconnector;
  * @covers     \local_mcpconnector_validate_license
  * @covers     \local_mcpconnector_is_https_url
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_validate_license')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_is_https_url')]
 final class license_verify_mcp_url_test extends \advanced_testcase {
     /**
      * Loads the plugin library and configures a signable panel connection.

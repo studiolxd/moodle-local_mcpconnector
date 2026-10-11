@@ -30,6 +30,8 @@ namespace local_mcpconnector;
  * @covers     \local_mcpconnector_deprovision_resources
  * @covers     \xmldb_local_mcpconnector_uninstall
  */
+#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_deprovision_resources')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_uninstall')]
 final class deprovision_resources_test extends \advanced_testcase {
     /**
      * Seeds the plugin services and assigns the user to the teacher one,
