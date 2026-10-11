@@ -85,9 +85,33 @@ final class add_to_content_bank extends external_api {
         self::validate_context($context);
         require_capability('moodle/contentbank:upload', $context);
 
-        $filename = $name !== ''
-            ? clean_param($name, PARAM_FILE)
-            : (clean_param(basename(parse_url($fileurl, PHP_URL_PATH) ?? ''), PARAM_FILE) ?: 'content.h5p');
+        $cb = new \core_contentbank\contentbank();
+        // Same gate as the content bank pages and upload form: the site can
+        // restrict which contexts have a content bank (method guarded, as the
+        // plugin supports releases back to 4.2).
+        if (method_exists($cb, 'is_context_allowed') && !$cb->is_context_allowed($context)) {
+            \local_mcpconnector\local\reject::because('error_contentbankcontext');
+        }
+
+        // The extension decides the content type. Resolve it BEFORE the
+        // download: create_content_from_file() assumes a supported one and
+        // fatals on anything else ('\contenttype_\contenttype' not found).
+        $urlname = clean_param(basename(parse_url($fileurl, PHP_URL_PATH) ?? ''), PARAM_FILE);
+        $filename = $name !== '' ? clean_param($name, PARAM_FILE) : ($urlname ?: 'content.h5p');
+        if ($name !== '' && $cb->get_extension($filename) === '' && $cb->get_extension($urlname) !== '') {
+            // A display name without extension ("Quiz unidad 1"): keep the
+            // file's own one.
+            $filename .= $cb->get_extension($urlname);
+        }
+        $extension = $cb->get_extension($filename);
+        // Only types the user can upload here (contenttype::can_upload, i.e.
+        // the per-type capability) are returned.
+        if ($extension === '' || $cb->get_extension_supporter($extension, $context) === null) {
+            \local_mcpconnector\local\reject::because('error_contentbankunsupported', (object) [
+                'filename' => $filename,
+                'supported' => $cb->get_supported_extensions_as_string($context) ?: '-',
+            ]);
+        }
 
         $draftitemid = \local_mcpconnector\local\url_file::fetch_to_draft($fileurl, $filename, 'content.h5p');
         $usercontext = \context_user::instance($USER->id);
@@ -101,17 +125,12 @@ final class add_to_content_bank extends external_api {
         );
         $file = reset($files);
         if (!$file) {
-            \local_mcpconnector\local\reject::because('the download produced no file');
+            \local_mcpconnector\local\reject::because('error_downloadnofile');
         }
 
-        $cb = new \core_contentbank\contentbank();
-        // Rejects unsupported extensions (only content types with an active
-        // contenttype plugin, e.g. .h5p, are accepted).
         $content = $cb->create_content_from_file($context, (int) $USER->id, $file);
         if (!$content) {
-            \local_mcpconnector\local\reject::because(
-                'the content bank did not accept the file (unsupported type?)'
-            );
+            \local_mcpconnector\local\reject::because('error_contentbankrejected');
         }
 
         return [

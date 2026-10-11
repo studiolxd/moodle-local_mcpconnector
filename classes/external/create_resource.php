@@ -108,7 +108,7 @@ final class create_resource extends external_api {
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/course:manageactivities', $coursecontext);
+        create_module::require_can_add($course, 'resource', $sectionnum);
 
         $draftitemid = url_file::fetch_to_draft($fileurl, $filename !== '' ? $filename : null, 'file.bin');
 

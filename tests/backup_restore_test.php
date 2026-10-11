@@ -32,6 +32,8 @@ use local_mcpconnector\external\restore_course;
  * @covers     \local_mcpconnector\external\backup_course
  * @covers     \local_mcpconnector\external\restore_course
  */
+#[\PHPUnit\Framework\Attributes\CoversClass(backup_course::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(restore_course::class)]
 final class backup_restore_test extends \advanced_testcase {
     public function test_roundtrip_restores_content_into_a_new_course(): void {
         global $DB;
@@ -130,7 +132,92 @@ final class backup_restore_test extends \advanced_testcase {
         backup_course::execute((int) $course->id, 'http://insecure.example.com/put');
     }
 
+    public function test_an_editing_teacher_can_back_up_without_user_data_rights(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->create_module('page', ['course' => $course->id, 'content' => '<p>x</p>']);
+        $teacher = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+        $this->setUser($teacher);
+
+        // Without backup:userinfo / backup:anonymise the user-data settings
+        // are locked by permission; touching them used to throw.
+        [$mbzpath, $filename] = backup_course::create_mbz((int) $course->id, false);
+        try {
+            $this->assertFileExists($mbzpath);
+            $this->assertGreaterThan(0, filesize($mbzpath));
+            $this->assertStringEndsWith('.mbz', $filename);
+        } finally {
+            @unlink($mbzpath);
+        }
+    }
+
+    public function test_restore_rejects_a_shortname_already_in_use(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $generator = $this->getDataGenerator();
+        $source = $generator->create_course(['shortname' => 'ocupado']);
+        $category = $generator->create_category();
+
+        [$mbzpath] = backup_course::create_mbz((int) $source->id, false);
+        $before = $DB->count_records('course');
+        try {
+            restore_course::restore_mbz($mbzpath, (int) $category->id, 'Copia', 'ocupado');
+            $this->fail('a duplicate shortname was accepted');
+        } catch (\moodle_exception $e) {
+            $this->assertMatchesRegularExpression('/already used by another course/', $e->getMessage());
+        } finally {
+            @unlink($mbzpath);
+        }
+        $this->assertSame($before, $DB->count_records('course'));
+    }
+
+    public function test_a_failed_restore_leaves_no_temp_dir_behind(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        // Successful restores keep their temp dir when this is on — make
+        // sure the test measures the default.
+        $CFG->keeptempdirectoriesonbackup = 0;
+        $category = $this->getDataGenerator()->create_category();
+        $mine = static fn(): array => glob($CFG->backuptempdir . '/mcpconnector_restore_*') ?: [];
+        $before = $mine();
+
+        // A valid zip that is not a Moodle backup: extraction succeeds, then
+        // the archive is rejected — the extracted files must not stay around.
+        $zippath = tempnam(make_temp_directory('mcpconnector'), 'zip');
+        $zip = new \ZipArchive();
+        $zip->open($zippath, \ZipArchive::OVERWRITE);
+        $zip->addFromString('readme.txt', 'not a backup');
+        $zip->close();
+        try {
+            restore_course::restore_mbz($zippath, (int) $category->id);
+            $this->fail('a zip without moodle_backup.xml was accepted');
+        } catch (\moodle_exception $e) {
+            $this->assertMatchesRegularExpression('/moodle_backup\.xml/', $e->getMessage());
+        } finally {
+            @unlink($zippath);
+        }
+        $this->assertSame($before, $mine());
+    }
+
+    public function test_restore_requires_the_uploadfile_capability(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $category = $this->getDataGenerator()->create_category();
+        $manager = $this->getDataGenerator()->create_user();
+        $roleid = (int) $DB->get_field('role', 'id', ['shortname' => 'manager'], MUST_EXIST);
+        $catcontext = \context_coursecat::instance($category->id);
+        role_assign($roleid, $manager->id, $catcontext->id);
+        assign_capability('moodle/restore:uploadfile', CAP_PROHIBIT, $roleid, $catcontext->id, true);
+        $this->setUser($manager);
+
+        $this->expectException(\required_capability_exception::class);
+        restore_course::execute('https://transfer.example.com/backup.mbz', (int) $category->id);
+    }
+
     public function test_backup_requires_capability(): void {
+
         $this->resetAfterTest();
         $course = $this->getDataGenerator()->create_course();
         $student = $this->getDataGenerator()->create_and_enrol($course, 'student');

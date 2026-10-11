@@ -112,9 +112,7 @@ final class update_section extends external_api {
         ]);
 
         if ($name === null && $summary === null && $summaryformat === null && $visible === null) {
-            \local_mcpconnector\local\reject::because(
-                'nothing to update — pass at least one of name, summary, summaryformat or visible'
-            );
+            \local_mcpconnector\local\reject::because('error_sectionnothingtoupdate');
         }
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
@@ -140,6 +138,12 @@ final class update_section extends external_api {
         }
         if ($visible !== null) {
             $data['visible'] = $visible ? 1 : 0;
+            // Showing/hiding a section is its own capability in core (the
+            // course page only offers it with sectionvisibility): require it
+            // only when the visibility actually changes.
+            if ($data['visible'] !== (int) $section->visible) {
+                require_capability('moodle/course:sectionvisibility', $coursecontext);
+            }
         }
 
         course_update_section($course, $section, $data);

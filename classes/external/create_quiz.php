@@ -212,7 +212,7 @@ final class create_quiz extends external_api {
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/course:manageactivities', $coursecontext);
+        create_module::require_can_add($course, 'quiz', $params['sectionnum']);
 
         $extra = self::QUIZ_DEFAULTS;
         // The form field is quizpassword (quiz_process_options renames it).

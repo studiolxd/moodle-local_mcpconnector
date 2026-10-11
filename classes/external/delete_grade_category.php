@@ -73,12 +73,13 @@ final class delete_grade_category extends external_api {
 
         $category = \grade_category::fetch(['id' => $categoryid, 'courseid' => $course->id]);
         if (!$category) {
-            \local_mcpconnector\local\reject::because("grade category {$categoryid} not found in course {$course->id}");
+            \local_mcpconnector\local\reject::because(
+                'error_gradecategorynotincourse',
+                (object) ['id' => $categoryid, 'courseid' => $course->id]
+            );
         }
         if ($category->is_course_category()) {
-            \local_mcpconnector\local\reject::because(
-                'refusing to delete the course-level category (it would wipe the whole gradebook tree)'
-            );
+            \local_mcpconnector\local\reject::because('error_coursecategorydelete');
         }
 
         $category->delete('external');

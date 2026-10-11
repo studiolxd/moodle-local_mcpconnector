@@ -161,16 +161,16 @@ final class import_questions extends external_api {
         ]);
 
         if (!isset(self::FORMATS[$format])) {
-            \local_mcpconnector\local\reject::because("format must be one of: " . implode(', ', array_keys(self::FORMATS)));
+            \local_mcpconnector\local\reject::because('error_importformat', implode(', ', array_keys(self::FORMATS)));
         }
         if (!in_array($matchgrades, ['error', 'nearest'], true)) {
-            \local_mcpconnector\local\reject::because("matchgrades must be 'error' or 'nearest'");
+            \local_mcpconnector\local\reject::because('error_matchgrades');
         }
         if (($questions === null || $questions === '') === ($fileurl === null || $fileurl === '')) {
-            \local_mcpconnector\local\reject::because('pass exactly one of questions (inline text) or fileurl');
+            \local_mcpconnector\local\reject::because('error_importonesource');
         }
         if (($cmid === null) === ($courseid === null)) {
-            \local_mcpconnector\local\reject::because('pass exactly one of cmid (quiz or qbank) or courseid (course bank)');
+            \local_mcpconnector\local\reject::because('error_importonetarget');
         }
 
         \local_mcpconnector\local\compat::require_question_bank('local_mcpconnector_import_questions');
@@ -184,11 +184,15 @@ final class import_questions extends external_api {
             $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
             $coursecontext = \context_course::instance($course->id);
             self::validate_context($coursecontext);
+            // The course-level check gates CREATING the bank on first use;
+            // the questions themselves land in the bank's module context,
+            // which is where core checks (and where overrides apply).
             require_capability('moodle/question:add', $coursecontext);
 
             $bankcm = \core_question\local\bank\question_bank_helper::get_default_open_instance_system_type($course, true);
             $targetcontext = \context_module::instance($bankcm->id);
             $targetcmid = (int) $bankcm->id;
+            require_capability('moodle/question:add', $targetcontext);
         } else {
             $cm = get_coursemodule_from_id('', $cmid, 0, false, MUST_EXIST);
             $course = $DB->get_record('course', ['id' => $cm->course], '*', MUST_EXIST);
@@ -202,7 +206,7 @@ final class import_questions extends external_api {
                 require_capability('mod/quiz:manage', $targetcontext);
                 $quiz = $DB->get_record('quiz', ['id' => $cm->instance], '*', MUST_EXIST);
             } else if ($cm->modname !== $bankmodname) {
-                \local_mcpconnector\local\reject::because("cmid must be a quiz or a question bank module (got '{$cm->modname}')");
+                \local_mcpconnector\local\reject::because('error_importcmtype', $cm->modname);
             }
         }
 
@@ -265,12 +269,11 @@ final class import_questions extends external_api {
                 $notices = trim(html_to_text(ob_get_clean() ?: '', 0, false));
             }
             if (!$ok) {
-                throw new \moodle_exception(
-                    'cannotimport',
-                    'question',
-                    '',
-                    null,
-                    $notices !== '' ? \core_text::substr($notices, 0, 1000) : 'import failed'
+                // The captured notices go in the MESSAGE: as debuginfo they
+                // would never reach a production caller.
+                \local_mcpconnector\local\reject::because(
+                    'error_importfailed',
+                    $notices !== '' ? \core_text::substr($notices, 0, 1000) : '-'
                 );
             }
 

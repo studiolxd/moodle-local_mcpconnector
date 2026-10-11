@@ -37,6 +37,14 @@ use core_external\external_value;
  */
 final class update_grade_category extends external_api {
     /**
+     * Every aggregation method gradelib defines (GRADE_AGGREGATE_*): mean,
+     * median, min, max, mode, weighted mean, simple weighted mean, mean with
+     * extra credits, natural. Literal values, since gradelib may not be
+     * loaded when the class constant is evaluated.
+     */
+    private const AGGREGATIONS = [0, 2, 4, 6, 8, 10, 11, 12, 13];
+
+    /**
      * Parameters.
      *
      * @return external_function_parameters
@@ -48,7 +56,8 @@ final class update_grade_category extends external_api {
             'name' => new external_value(PARAM_TEXT, 'New category name', VALUE_DEFAULT, null),
             'aggregation' => new external_value(
                 PARAM_INT,
-                'Aggregation method (0 mean, 2 median, 4 min, 6 max, 8 mode, 10 weighted mean, 13 natural)',
+                'Aggregation method (0 mean, 2 median, 4 min, 6 max, 8 mode, 10 weighted mean, '
+                . '11 simple weighted mean, 12 mean with extra credits, 13 natural)',
                 VALUE_DEFAULT,
                 null
             ),
@@ -123,7 +132,22 @@ final class update_grade_category extends external_api {
 
         $category = \grade_category::fetch(['id' => $categoryid, 'courseid' => $course->id]);
         if (!$category) {
-            \local_mcpconnector\local\reject::because("grade category {$categoryid} not found in course {$course->id}");
+            \local_mcpconnector\local\reject::because(
+                'error_gradecategorynotincourse',
+                (object) ['id' => $categoryid, 'courseid' => $course->id]
+            );
+        }
+
+        // Validate everything BEFORE the first write, so a rejected call
+        // leaves the category untouched.
+        if ($aggregation !== null && !in_array($aggregation, self::AGGREGATIONS, true)) {
+            \local_mcpconnector\local\reject::because(
+                'error_aggregationinvalid',
+                (object) ['value' => $aggregation, 'allowed' => implode(', ', self::AGGREGATIONS)]
+            );
+        }
+        if ($scaleid !== null) {
+            update_assign::require_usable_scale($scaleid, (int) $course->id);
         }
 
         if ($name !== null && trim($name) !== '') {
@@ -140,7 +164,6 @@ final class update_grade_category extends external_api {
         if ($scaleid !== null || $gradepass !== null) {
             $item = $category->load_grade_item();
             if ($scaleid !== null) {
-                $DB->get_record('scale', ['id' => $scaleid], 'id', MUST_EXIST);
                 $item->gradetype = GRADE_TYPE_SCALE;
                 $item->scaleid = $scaleid;
                 // A scale grades 1..N; keep the range consistent.

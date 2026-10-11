@@ -21,9 +21,13 @@
  * requires — grouping comments are not allowed here, so anything worth saying
  * about a string belongs in this header or next to the code that uses it.
  *
- * 'errordetail' is deliberately just '{$a}': webservice guard errors have to
- * ride the MESSAGE, because with debugging off Moodle never sends debuginfo
- * and invalid_parameter_exception details are invisible to API callers.
+ * The 'error_*' strings are the webservice guard rejections
+ * (\local_mcpconnector\local\reject): they have to ride the exception
+ * MESSAGE, because with debugging off Moodle never sends debuginfo and
+ * invalid_parameter_exception details are invisible to API callers. Their
+ * callers are mostly AI agents that act on the detail (ids, allowed values,
+ * what to do next), so translations must keep all of it. 'warning_*' strings
+ * are non-fatal notes returned in a webservice result.
  *
  * @package    local_mcpconnector
  * @category   string
@@ -133,7 +137,79 @@ $string['email_section'] = 'Email key delivery';
 $string['email_subject'] = 'Email subject';
 $string['email_subject_default'] = 'Your LMS MCP access';
 $string['email_subject_desc'] = 'Subject line for the MCP key email.';
-$string['errordetail'] = '{$a}';
+$string['error_aggregationinvalid'] = 'Aggregation {$a->value} is not a valid aggregation method (allowed: {$a->allowed})';
+$string['error_attemptreopenmethod'] = 'attemptreopenmethod must be "none", "manual" or "untilpass"';
+$string['error_availabilitydisabled'] = 'Restricted access is disabled site-wide — enable the core setting enableavailability first (Site administration > Advanced features)';
+$string['error_availabilityinvalid'] = 'Invalid availability tree: {$a}';
+$string['error_availabilitynotjson'] = 'availability must be a JSON availability tree (e.g. {"op":"&","c":[{"type":"completion","cm":123,"e":1}],"showc":[true]}) or an empty string to remove all restrictions';
+$string['error_backupnofile'] = 'The backup produced no file';
+$string['error_badgeissuerrole'] = 'You cannot award badge {$a}: you do not hold any of the roles its "Manual issue by role" criterion accepts in the badge context';
+$string['error_badgenotactive'] = 'Badge {$a} is not active — enable (activate) it in its badge settings first';
+$string['error_badgenotmanual'] = 'Badge {$a} cannot be awarded manually: it has no "Manual issue by role" criterion (add one in the badge criteria first)';
+$string['error_badgerecipientnotenrolled'] = 'User {$a->userid} is not enrolled in course {$a->courseid}, so cannot receive its course badge';
+$string['error_badgesdisabled'] = 'Badges are disabled site-wide (enablebadges)';
+$string['error_bookfirstsubchapter'] = 'The first chapter cannot be a subchapter';
+$string['error_booknochapters'] = 'A book needs at least one chapter';
+$string['error_cmnocompletion'] = 'cmid {$a} has no completion tracking configured — set it first with local_mcpconnector_update_module';
+$string['error_cmnotincourse'] = 'cmid {$a->cmid} is not in course {$a->courseid}';
+$string['error_completionaggregation'] = 'Aggregation must be "all" or "any"';
+$string['error_completionlocked'] = 'The completion criteria of course {$a} are locked because learners already have course-completion data. Saving would delete that data: call again with unlock=true to do so (like the form\'s "Unlock criteria and delete existing completion data" button)';
+$string['error_completionnothingtorequire'] = 'Nothing to require: no tracked activities in the course and no gradepass given';
+$string['error_completionscormstatus'] = 'completionscormstatus must be "passed", "completed", "passedorcompleted" or "none"';
+$string['error_contentbankcontext'] = 'The content bank is not available in this context (the site restricts where it can be used)';
+$string['error_contentbankrejected'] = 'The content bank did not accept the file (unsupported type?)';
+$string['error_contentbankunsupported'] = 'The content bank cannot store "{$a->filename}": its extension is missing or not supported for you here. Supported extensions: {$a->supported}';
+$string['error_contentpageonly'] = 'content is only supported for mod_page (got "{$a}"); a label\'s body is its intro';
+$string['error_coursebadgesdisabled'] = 'Course badges are disabled site-wide (badges_allowcoursebadges)';
+$string['error_coursecategorydelete'] = 'Refusing to delete the course-level category (it would wipe the whole gradebook tree)';
+$string['error_coursecompletiondisabled'] = 'The course has completion tracking disabled — enable it first (local_mcpconnector_set_course_completion does, or core_course_update_courses enablecompletion=1)';
+$string['error_downloadempty'] = 'Download failed: the file is empty';
+$string['error_downloadfailed'] = 'Download failed: {$a}';
+$string['error_downloadnofile'] = 'The download produced no file';
+$string['error_externalurlinvalid'] = 'externalurl must be a valid http(s) URL (required for mod_url)';
+$string['error_filetoolarge'] = 'The file exceeds the 512 MiB limit';
+$string['error_gradecategorynotincourse'] = 'Grade category {$a->id} not found in course {$a->courseid}';
+$string['error_gradeitemnotincourse'] = 'Grade item {$a->id} not found in course {$a->courseid}';
+$string['error_grademaxitemtype'] = 'grademax is not supported on "{$a}" items';
+$string['error_grademaxpositive'] = 'grademax must be greater than 0';
+$string['error_grademaxquizonly'] = 'grademax is supported for quiz module items only (this item belongs to mod_{$a}); change that activity\'s own grade setting instead';
+$string['error_gradeorscale'] = 'Pass grade (points) OR scaleid, not both';
+$string['error_httpsurlrequired'] = '{$a} must be an https:// URL';
+$string['error_idnumbertaken'] = 'The ID number "{$a->idnumber}" is already used in course {$a->courseid} (by another activity or grade item)';
+$string['error_importcmtype'] = 'cmid must be a quiz or a question bank module (got "{$a}")';
+$string['error_importfailed'] = 'The question import failed: {$a}';
+$string['error_importformat'] = 'format must be one of: {$a}';
+$string['error_importonesource'] = 'Pass exactly one of questions (inline text) or fileurl';
+$string['error_importonetarget'] = 'Pass exactly one of cmid (quiz or qbank) or courseid (course bank)';
+$string['error_matchgrades'] = 'matchgrades must be "error" or "nearest"';
+$string['error_moduledisabled'] = 'The module "{$a}" is disabled on this site (Site administration > Plugins > Activity modules > Manage activities)';
+$string['error_notcoursebackup'] = 'The archive is not a Moodle course backup (no moodle_backup.xml)';
+$string['error_noth5ppackage'] = 'The file is not an H5P package (no h5p.json in the zip)';
+$string['error_notmbz'] = 'The file is not a valid .mbz archive';
+$string['error_notscormpackage'] = 'The file is not a SCORM package (no imsmanifest.xml in the zip)';
+$string['error_purgeonetarget'] = 'Pass exactly one of categoryid or questionids';
+$string['error_quizgrademaxrequires42'] = 'Changing the quiz maximum grade requires Moodle 4.2 or later';
+$string['error_quizrulesonly'] = 'completionpassorattemptsexhausted/completionminattempts are only for mod_quiz (got "{$a}")';
+$string['error_randomcountrange'] = 'count must be between 1 and 100';
+$string['error_requirescategorymanager'] = '{$a} requires Moodle 4.5 or later (this site runs an older release)';
+$string['error_requiresqbankmodel'] = '{$a} requires Moodle 5.0 or later (question banks are course modules from 5.0; this site runs an older release)';
+$string['error_restoreprecheck'] = 'Restore precheck failed: {$a}';
+$string['error_scalenotincourse'] = 'Scale {$a->id} cannot be used in course {$a->courseid}: it must be a site (standard) scale or one of this course\'s own scales';
+$string['error_scaletooshort'] = 'The scale must have at least 2 comma-separated values (worst first)';
+$string['error_scormnothingtoupdate'] = 'Nothing to update — pass packageurl and/or at least one setting';
+$string['error_scormrulesonly'] = 'completionscormstatus/completionstatusallscos are only for mod_scorm (got "{$a}")';
+$string['error_sectionnothingtoupdate'] = 'Nothing to update — pass at least one of name, summary, summaryformat or visible';
+$string['error_sectionnumoutofrange'] = 'Section number {$a->sectionnum} is out of range: new sections must be between 0 and {$a->max} (the site maximum, moodlecourse/maxsections)';
+$string['error_settingnotallowed'] = '{$a->name} must be one of: {$a->allowed} (got "{$a->value}")';
+$string['error_shortnametaken'] = 'The short name "{$a}" is already used by another course — choose another one, or omit it to derive a unique one from the backup';
+$string['error_sitecompletiondisabled'] = 'Completion tracking is disabled site-wide (Site administration > Advanced features)';
+$string['error_tempfilewrite'] = 'Cannot write the temporary file for the download';
+$string['error_unknownmodule'] = 'Unknown module type "{$a}"';
+$string['error_uploadfailed'] = 'Upload failed: {$a}';
+$string['error_uploadurlhttps'] = 'uploadurl must be an https:// URL (mint one with moodle_request_file_upload)';
+$string['error_urlonlyparams'] = 'externalurl/display are only for mod_url (got "{$a}")';
+$string['error_usernotfound'] = 'User {$a} not found';
+$string['error_weightrange'] = 'weight must be a 0-100 percentage';
 $string['existing_users'] = 'Existing users';
 $string['health_auto_sync'] = 'Auto-sync services';
 $string['health_heading'] = 'Connection health';
@@ -311,3 +387,4 @@ $string['users_removed_plural'] = '{$a} users removed.';
 $string['users_removed_singular'] = '1 user removed.';
 $string['users_sync_all'] = 'Sync all';
 $string['users_sync_queued'] = 'Sync queued. It will run in the background.';
+$string['warning_gradepassabovemax'] = 'gradepass ({$a->gradepass}) is above grademax ({$a->grademax}); set a coherent gradepass with this same tool';

@@ -256,7 +256,7 @@ XML;
         );
 
         $this->expectException(\moodle_exception::class);
-        $this->expectExceptionMessageMatches('/nothing to update/');
+        $this->expectExceptionMessageMatches('/nothing to update/i');
         update_scorm::execute((int) $created->coursemodule);
     }
 

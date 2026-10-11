@@ -25,8 +25,9 @@ use core_external\external_value;
  * Restore a .mbz (fetched from an HTTPS URL — the transfer bucket fileUrl or
  * any public link) into a NEW course in a category. Core has NO webservice
  * for restore. Same engine as the restore UI (restore_controller,
- * MODE_GENERAL), prechecked before executing so a broken archive never leaves
- * a half-restored course behind.
+ * MODE_GENERAL), prechecked before executing — and a restore that still fails
+ * deletes the new course again — so a broken archive never leaves a
+ * half-restored course behind.
  *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
@@ -100,6 +101,12 @@ final class restore_course extends external_api {
         self::validate_context($catcontext);
         require_capability('moodle/course:create', $catcontext);
         require_capability('moodle/restore:restorecourse', $catcontext);
+        // The archive arrives as a file the user provides, which core's
+        // restore UI only allows with uploadfile (backup/restorefile.php).
+        require_capability('moodle/restore:uploadfile', $catcontext);
+
+        // Fail fast, before downloading anything.
+        self::require_free_shortname($shortname);
 
         $mbzpath = \local_mcpconnector\local\url_file::fetch_to_temp($fileurl);
         try {
@@ -132,9 +139,11 @@ final class restore_course extends external_api {
         string $fullname = '',
         string $shortname = ''
     ): int {
-        global $CFG, $USER;
+        global $CFG;
 
         require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+
+        self::require_free_shortname($shortname);
 
         // A whole-course restore can legitimately take minutes.
         \core_php_time_limit::raise(300);
@@ -143,12 +152,45 @@ final class restore_course extends external_api {
         // a corrupt archive must fail here, before any course is created.
         $backupdir = 'mcpconnector_restore_' . time() . '_' . random_int(1000, 9999);
         $tempdir = make_backup_temp_directory($backupdir);
+        try {
+            return self::restore_from_dir($mbzpath, $backupdir, $tempdir, $categoryid, $fullname, $shortname);
+        } finally {
+            // A successful restore already drops its temp dir (unless the
+            // admin keeps them for debugging); every failure path — bad
+            // archive, failed precheck, failed plan — would leave it behind.
+            if (empty($CFG->keeptempdirectoriesonbackup) && is_dir($tempdir)) {
+                fulldelete($tempdir);
+            }
+        }
+    }
+
+    /**
+     * The restore itself, once the temp dir exists (restore_mbz cleans it up).
+     *
+     * @param string $mbzpath Local path of the .mbz archive.
+     * @param string $backupdir Temp dir name, relative to the backup temp root.
+     * @param string $tempdir Its absolute path.
+     * @param int $categoryid Target category.
+     * @param string $fullname Override full name ('' = keep the backup's).
+     * @param string $shortname Override short name ('' = derive + deduplicate).
+     * @return int The new course id.
+     */
+    private static function restore_from_dir(
+        string $mbzpath,
+        string $backupdir,
+        string $tempdir,
+        int $categoryid,
+        string $fullname,
+        string $shortname
+    ): int {
+        global $DB, $USER;
+
         $packer = get_file_packer('application/vnd.moodle.backup');
         if (!$packer->extract_to_pathname($mbzpath, $tempdir)) {
-            \local_mcpconnector\local\reject::because('the file is not a valid .mbz archive');
+            \local_mcpconnector\local\reject::because('error_notmbz');
         }
         if (!file_exists($tempdir . '/moodle_backup.xml')) {
-            \local_mcpconnector\local\reject::because('the archive is not a Moodle course backup (no moodle_backup.xml)');
+            \local_mcpconnector\local\reject::because('error_notcoursebackup');
         }
 
         // Names: use the backup's own when not overridden, deduplicating the
@@ -173,22 +215,34 @@ final class restore_course extends external_api {
             \backup::TARGET_NEW_COURSE
         );
         try {
-            if (!$rc->execute_precheck()) {
-                $results = $rc->get_precheck_results();
-                $errors = implode('; ', array_map('strval', $results['errors'] ?? ['precheck failed']));
-                // The empty shell must not survive a failed precheck.
-                delete_course($newcourseid, false);
-                \local_mcpconnector\local\reject::because('restore precheck failed: ' . $errors);
+            try {
+                if (!$rc->execute_precheck()) {
+                    $results = $rc->get_precheck_results();
+                    $errors = implode('; ', array_map('strval', $results['errors'] ?? ['precheck failed']));
+                    \local_mcpconnector\local\reject::because('error_restoreprecheck', $errors);
+                }
+                $rc->execute_plan();
+            } finally {
+                $rc->destroy();
             }
-            $rc->execute_plan();
-        } finally {
-            $rc->destroy();
+        } catch (\Throwable $e) {
+            // Neither the empty shell (failed precheck) nor a half-restored
+            // course (failed plan) may survive: delete it, then report the
+            // ORIGINAL failure — a cleanup error must not mask it.
+            try {
+                delete_course($newcourseid, false);
+            } catch (\Throwable $cleanup) {
+                debugging('local_mcpconnector: could not delete the failed restore course ' . $newcourseid
+                    . ': ' . $cleanup->getMessage(), DEBUG_DEVELOPER);
+            }
+            throw $e;
         }
 
         // The restore plan restores the ORIGINAL names from the backup; apply
-        // the caller's overrides after the fact (same as the restore UI).
+        // the caller's overrides after the fact (same as the restore UI). The
+        // shortname was checked free up front; the restore's final step has
+        // already rebuilt the course cache, which holds no course names.
         if ($fullname !== '' || $shortname !== '') {
-            global $DB;
             $update = ['id' => $newcourseid, 'timemodified' => time()];
             if ($fullname !== '') {
                 $update['fullname'] = $fullname;
@@ -198,9 +252,23 @@ final class restore_course extends external_api {
             }
             $DB->update_record('course', (object) $update);
         }
-        rebuild_course_cache($newcourseid, true);
 
         return $newcourseid;
+    }
+
+    /**
+     * Rejects a requested shortname another course already uses: course
+     * shortnames are unique, and the caller asked for THIS one (an empty
+     * shortname means "derive from the backup", which core deduplicates).
+     *
+     * @param string $shortname
+     */
+    private static function require_free_shortname(string $shortname): void {
+        global $DB;
+
+        if ($shortname !== '' && $DB->record_exists('course', ['shortname' => $shortname])) {
+            \local_mcpconnector\local\reject::because('error_shortnametaken', $shortname);
+        }
     }
 
     /**

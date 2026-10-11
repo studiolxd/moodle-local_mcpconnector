@@ -83,7 +83,7 @@ final class update_section_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
 
         $this->expectException(\moodle_exception::class);
-        $this->expectExceptionMessageMatches('/nothing to update/');
+        $this->expectExceptionMessageMatches('/nothing to update/i');
         update_section::execute((int) $course->id, 1);
     }
 

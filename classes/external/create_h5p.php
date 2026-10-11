@@ -90,7 +90,7 @@ final class create_h5p extends external_api {
         $coursecontext = \context_course::instance($course->id);
 
         self::validate_context($coursecontext);
-        require_capability('moodle/course:manageactivities', $coursecontext);
+        create_module::require_can_add($course, 'h5pactivity', $sectionnum);
 
         // An .h5p is a zip whose manifest is h5p.json (cheap sanity check —
         // core validates the package fully when it deploys it).
@@ -104,7 +104,7 @@ final class create_h5p extends external_api {
                     && $zip->locateName('h5p.json', \ZipArchive::FL_NODIR) !== false;
                 $zip->close();
                 if (!$ish5p) {
-                    \local_mcpconnector\local\reject::because('the file is not an H5P package (no h5p.json in the zip)');
+                    \local_mcpconnector\local\reject::because('error_noth5ppackage');
                 }
             }
         );

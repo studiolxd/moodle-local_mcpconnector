@@ -92,7 +92,7 @@ final class add_random_questions extends external_api {
         ]);
 
         if ($count < 1 || $count > 100) {
-            \local_mcpconnector\local\reject::because('count must be between 1 and 100');
+            \local_mcpconnector\local\reject::because('error_randomcountrange');
         }
 
         $cm = get_coursemodule_from_id('quiz', $cmid, 0, false, MUST_EXIST);

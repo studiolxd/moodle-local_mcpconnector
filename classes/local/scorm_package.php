@@ -49,7 +49,7 @@ final class scorm_package {
                     && ($zip->locateName('imsmanifest.xml', \ZipArchive::FL_NODIR) !== false);
                 $zip->close();
                 if (!$isscorm) {
-                    reject::because('the file is not a SCORM package (no imsmanifest.xml in the zip)');
+                    reject::because('error_notscormpackage');
                 }
             }
         );

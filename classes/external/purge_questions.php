@@ -103,7 +103,7 @@ final class purge_questions extends external_api {
         ]);
 
         if (($categoryid === null) === ($questionids === [])) {
-            \local_mcpconnector\local\reject::because('pass exactly one of categoryid or questionids');
+            \local_mcpconnector\local\reject::because('error_purgeonetarget');
         }
 
         $deleted = 0;

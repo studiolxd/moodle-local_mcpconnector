@@ -95,26 +95,62 @@ final class url_file {
         require_once($CFG->libdir . '/filelib.php');
 
         if (stripos($url, 'https://') !== 0) {
-            throw new \invalid_parameter_exception('fileurl must be an https:// URL');
+            reject::because('error_httpsurlrequired', 'fileurl');
         }
 
         // Download to a temp file (never into memory — files can be large).
         // Moodle's curl wrapper applies curl_security_helper by default, which
-        // blocks internal hosts/ports (SSRF) — do NOT bypass it.
+        // blocks internal hosts/ports (SSRF), and emulates redirects so every
+        // hop goes through that check again — do NOT bypass it. The options
+        // are the ones download_file_content() uses, plus a size cap enforced
+        // WHILE downloading: MAXFILESIZE stops early when the server announces
+        // the length, the progress callback aborts when it does not (chunked
+        // responses), so an oversized file never fills the disk first.
         $tmpfile = tempnam(make_temp_directory('mcpconnector'), 'urlfile');
         try {
-            $response = download_file_content($url, null, null, true, 300, 20, false, $tmpfile);
-            if (empty($response) || (int) $response->status !== 200) {
-                $detail = isset($response->status) ? "HTTP {$response->status}" : ($response->error ?? 'download failed');
-                throw new \moodle_exception('errorwhiledownload', 'error', '', $detail);
+            $fh = fopen($tmpfile, 'w');
+            if (!$fh) {
+                reject::because('error_tempfilewrite');
+            }
+            $curl = new \curl();
+            $curl->get($url, null, [
+                'CURLOPT_SSL_VERIFYPEER' => true,
+                'CURLOPT_CONNECTTIMEOUT' => 20,
+                'CURLOPT_TIMEOUT' => 300,
+                'CURLOPT_FOLLOWLOCATION' => 1,
+                'CURLOPT_MAXREDIRS' => 5,
+                'CURLOPT_RETURNTRANSFER' => true,
+                'CURLOPT_NOBODY' => false,
+                'CURLOPT_FILE' => $fh,
+                'CURLOPT_MAXFILESIZE' => self::MAX_BYTES,
+                'CURLOPT_NOPROGRESS' => false,
+                'CURLOPT_PROGRESSFUNCTION' => function ($ch, $dltotal, $dlnow): int {
+                    // Non-zero aborts the transfer (CURLE_ABORTED_BY_CALLBACK).
+                    return $dlnow > self::MAX_BYTES ? 1 : 0;
+                },
+            ]);
+            fclose($fh);
+
+            $errno = (int) $curl->get_errno();
+            if ($errno === CURLE_FILESIZE_EXCEEDED || $errno === CURLE_ABORTED_BY_CALLBACK) {
+                reject::because('error_filetoolarge');
+            }
+            $status = (int) ($curl->get_info()['http_code'] ?? 0);
+            if ($errno || $status !== 200) {
+                // The curl error first: a URL blocked by curl_security_helper
+                // only leaves its explanation there (no errno, no status).
+                $detail = $curl->error ?: ($status ? "HTTP {$status}" : "curl error {$errno}");
+                reject::because('error_downloadfailed', $detail);
             }
 
             $size = (int) filesize($tmpfile);
             if ($size <= 0) {
-                throw new \moodle_exception('errorwhiledownload', 'error', '', 'empty file');
+                reject::because('error_downloadempty');
             }
+            // Belt and braces: the transfer limits above should already have
+            // stopped anything bigger.
             if ($size > self::MAX_BYTES) {
-                throw new \invalid_parameter_exception('file exceeds the 512 MiB limit');
+                reject::because('error_filetoolarge');
             }
 
             if ($validate !== null) {
@@ -142,7 +178,7 @@ final class url_file {
         require_once($CFG->libdir . '/filelib.php');
 
         if (stripos($url, 'https://') !== 0) {
-            throw new \invalid_parameter_exception('uploadurl must be an https:// URL');
+            reject::because('error_httpsurlrequired', 'uploadurl');
         }
 
         $curl = new \curl(['timeout' => 300]);
@@ -152,7 +188,7 @@ final class url_file {
         $status = (int) ($info['http_code'] ?? 0);
         if ($curl->get_errno() || $status < 200 || $status >= 300) {
             $detail = $curl->error ?: "HTTP {$status}" . ($response ? ' ' . substr((string) $response, 0, 200) : '');
-            throw new \moodle_exception('errorwhiledownload', 'error', '', 'upload failed: ' . $detail);
+            reject::because('error_uploadfailed', $detail);
         }
     }
 
