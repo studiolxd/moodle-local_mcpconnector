@@ -25,8 +25,15 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\admin_ui;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\panel;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
+use local_mcpconnector\local\tokens;
+
 require(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
 admin_externalpage_setup('local_mcpconnector_keys');
@@ -37,7 +44,7 @@ $confirm = optional_param('confirm', 0, PARAM_BOOL);
 
 if ($action !== '' && confirm_sesskey()) {
     if ($action === 'refresh') {
-        $list = local_mcpconnector_panel_list_keys();
+        $list = panel::list_keys();
         if ($list['ok'] && isset($list['data']['keys']) && is_array($list['data']['keys'])) {
             $panelstatus = [];
             foreach ($list['data']['keys'] as $key) {
@@ -63,7 +70,7 @@ if ($action !== '' && confirm_sesskey()) {
                 $newstatus = null;
                 if (isset($panelstatus[$row->panelkeyid])) {
                     $newstatus = $panelstatus[$row->panelkeyid];
-                } else if (!$truncated && !local_mcpconnector_key_is_foreign($row)) {
+                } else if (!$truncated && !license::key_is_foreign($row)) {
                     // The key no longer exists on the panel: treat it as revoked.
                     // (A key minted for a DIFFERENT panel is of course unknown to
                     // this one; revoking it would only hide it from the migration
@@ -91,7 +98,7 @@ if ($action !== '' && confirm_sesskey()) {
                 get_string(
                     'keys_refresh_failed',
                     'local_mcpconnector',
-                    local_mcpconnector_panel_error_message((string) ($list['error'] ?? ''))
+                    panel::error_message((string) ($list['error'] ?? ''))
                 ),
                 null,
                 \core\output\notification::NOTIFY_ERROR
@@ -101,7 +108,7 @@ if ($action !== '' && confirm_sesskey()) {
         // Bulk migration after the site was re-paired with another panel:
         // every user still holding a key the current panel never minted gets a
         // fresh one, emailed.
-        $userids = local_mcpconnector_get_foreign_key_userids();
+        $userids = license::foreign_key_userids();
         if (empty($userids)) {
             redirect(
                 $PAGE->url,
@@ -119,7 +126,7 @@ if ($action !== '' && confirm_sesskey()) {
             ]);
             $cancelurl = new moodle_url('/local/mcpconnector/keys.php');
             echo $OUTPUT->header();
-            local_mcpconnector_print_tabs('keys');
+            admin_ui::print_tabs('keys');
             echo $OUTPUT->confirm(
                 get_string('keys_regenerate_all_confirm', 'local_mcpconnector', count($userids)),
                 $continueurl,
@@ -131,7 +138,7 @@ if ($action !== '' && confirm_sesskey()) {
 
         // Two panel round trips and an email per user: past a handful that is
         // no longer a request, it is a job.
-        if (count($userids) > LOCAL_MCPCONNECTOR_REGENERATE_SYNC_MAX) {
+        if (count($userids) > keys::REGENERATE_SYNC_MAX) {
             // The task works out the users itself, batch by batch.
             $task = new \local_mcpconnector\task\regenerate_keys_adhoc();
             $task->set_custom_data(['failed' => []]);
@@ -146,7 +153,7 @@ if ($action !== '' && confirm_sesskey()) {
             );
         }
 
-        $summary = local_mcpconnector_regenerate_keys_for_users($userids);
+        $summary = keys::regenerate_many($userids);
         $parts = [];
         $type = \core\output\notification::NOTIFY_SUCCESS;
         if ($summary['done'] > 0) {
@@ -155,7 +162,7 @@ if ($action !== '' && confirm_sesskey()) {
         if ($summary['failed'] > 0) {
             $parts[] = get_string('keys_regenerate_all_failed', 'local_mcpconnector', $summary['failed']);
             if (!empty($summary['errors'])) {
-                $parts[] = local_mcpconnector_panel_error_message((string) reset($summary['errors']));
+                $parts[] = panel::error_message((string) reset($summary['errors']));
                 debugging(
                     'local_mcpconnector: bulk regeneration errors: ' . implode(', ', $summary['errors']),
                     DEBUG_DEVELOPER
@@ -188,24 +195,24 @@ if ($action !== '' && confirm_sesskey()) {
             ]);
             $cancelurl = new moodle_url('/local/mcpconnector/keys.php');
             echo $OUTPUT->header();
-            local_mcpconnector_print_tabs('keys');
+            admin_ui::print_tabs('keys');
             echo $OUTPUT->confirm(get_string($confirmstr, 'local_mcpconnector', $username), $continueurl, $cancelurl);
             echo $OUTPUT->footer();
             return;
         }
 
         if ($action === 'revoke') {
-            $result = local_mcpconnector_panel_revoke_key($keyid);
+            $result = panel::revoke_key($keyid);
             if ($result['ok'] || ($result['error'] ?? '') === 'not_found') {
-                local_mcpconnector_trigger_key_event('key_revoked', $row);
+                keys::log_event('key_revoked', $row);
                 // When revoked, remove the user's tokens and SLXD service assignments.
                 if ($DB->record_exists('user', ['id' => $row->userid, 'deleted' => 0])) {
                     // An administrator's revoke must outlast the next automatic
                     // sync, which would otherwise re-assign the service and mint
                     // and email a fresh key within the half hour.
-                    local_mcpconnector_set_user_optout((int) $row->userid, null, true);
-                    local_mcpconnector_revoke_service_tokens((int) $row->userid);
-                    $serviceids = local_mcpconnector_get_service_ids();
+                    sync::set_optout((int) $row->userid, null, true);
+                    tokens::revoke_all((int) $row->userid);
+                    $serviceids = services::ids();
                     if (!empty($serviceids)) {
                         [$insql, $params] = $DB->get_in_or_equal($serviceids, SQL_PARAMS_NAMED);
                         $params['userid'] = $row->userid;
@@ -226,15 +233,15 @@ if ($action !== '' && confirm_sesskey()) {
                 redirect(
                     $PAGE->url,
                     get_string('key_revoke_failed', 'local_mcpconnector') . ' '
-                    . local_mcpconnector_panel_error_message((string) ($result['error'] ?? '')),
+                    . panel::error_message((string) ($result['error'] ?? '')),
                     null,
                     \core\output\notification::NOTIFY_ERROR
                 );
             }
         } else if ($action === 'suspend') {
-            $result = local_mcpconnector_panel_suspend_key($keyid, true);
+            $result = panel::suspend_key($keyid, true);
             if ($result['ok']) {
-                local_mcpconnector_trigger_key_event('key_suspended', $row);
+                keys::log_event('key_suspended', $row);
                 redirect(
                     $PAGE->url,
                     get_string('key_suspended', 'local_mcpconnector'),
@@ -245,15 +252,15 @@ if ($action !== '' && confirm_sesskey()) {
                 redirect(
                     $PAGE->url,
                     get_string('key_suspend_failed', 'local_mcpconnector') . ' '
-                    . local_mcpconnector_panel_error_message((string) ($result['error'] ?? '')),
+                    . panel::error_message((string) ($result['error'] ?? '')),
                     null,
                     \core\output\notification::NOTIFY_ERROR
                 );
             }
         } else if ($action === 'activate') {
-            $result = local_mcpconnector_panel_suspend_key($keyid, false);
+            $result = panel::suspend_key($keyid, false);
             if ($result['ok']) {
-                local_mcpconnector_trigger_key_event('key_activated', $row);
+                keys::log_event('key_activated', $row);
                 redirect(
                     $PAGE->url,
                     get_string('key_activated', 'local_mcpconnector'),
@@ -264,7 +271,7 @@ if ($action !== '' && confirm_sesskey()) {
                 redirect(
                     $PAGE->url,
                     get_string('key_activate_failed', 'local_mcpconnector') . ' '
-                    . local_mcpconnector_panel_error_message((string) ($result['error'] ?? '')),
+                    . panel::error_message((string) ($result['error'] ?? '')),
                     null,
                     \core\output\notification::NOTIFY_ERROR
                 );
@@ -273,9 +280,9 @@ if ($action !== '' && confirm_sesskey()) {
             // The key value is gone forever after creation, so "send" is now
             // regenerate + email: revoke the old key, mint a new one and email
             // the fresh value. Shared with the bulk migration path.
-            $result = local_mcpconnector_regenerate_user_key((int) $row->userid);
+            $result = keys::regenerate((int) $row->userid);
             if (!empty($result['ok'])) {
-                local_mcpconnector_trigger_key_event('key_regenerated', $row);
+                keys::log_event('key_regenerated', $row);
                 redirect(
                     $PAGE->url,
                     !empty($result['queued'])
@@ -298,7 +305,7 @@ if ($action !== '' && confirm_sesskey()) {
             redirect(
                 $PAGE->url,
                 get_string('key_regen_failed', 'local_mcpconnector') . ' '
-                . local_mcpconnector_panel_error_message($error),
+                . panel::error_message($error),
                 null,
                 \core\output\notification::NOTIFY_ERROR
             );
@@ -308,12 +315,12 @@ if ($action !== '' && confirm_sesskey()) {
 
 echo $OUTPUT->header();
 
-local_mcpconnector_print_tabs('keys');
+admin_ui::print_tabs('keys');
 
-echo local_mcpconnector_render_panel_changed_notice();
+echo admin_ui::panel_changed_notice();
 
-$licensekey = local_mcpconnector_get_license_key();
-if ($licensekey === '' || !local_mcpconnector_license_is_valid()) {
+$licensekey = license::key();
+if ($licensekey === '' || !license::is_valid()) {
     echo $OUTPUT->notification(get_string('keys_missing_license', 'local_mcpconnector'), 'notifyproblem');
     echo $OUTPUT->footer();
     return;
@@ -375,7 +382,7 @@ foreach ($rows as $row) {
     $roles = $row->roles !== '' && $row->roles !== null ? explode(',', (string) $row->roles) : [];
     $translatedroles = [];
     foreach ($roles as $r) {
-        $translatedroles[] = local_mcpconnector_get_service_display_name(trim($r));
+        $translatedroles[] = services::display_name(trim($r));
     }
     $role = implode(', ', $translatedroles);
 
@@ -388,7 +395,7 @@ foreach ($rows as $row) {
     }
 
     $statusdisplay = s($statusdisplay);
-    if (local_mcpconnector_key_is_foreign($row) && $status !== 'revoked') {
+    if (license::key_is_foreign($row) && $status !== 'revoked') {
         // Issued for another panel: the status says 'active', but the key is
         // not going to work anywhere until it is regenerated.
         $statusdisplay .= ' ' . html_writer::span(
@@ -412,28 +419,28 @@ foreach ($rows as $row) {
     // Revoked is terminal: no actions remain (re-issue keys from the Users tab).
     if ($status !== 'revoked') {
         if ($status === 'suspended') {
-            $actions[] = local_mcpconnector_render_key_action(
+            $actions[] = admin_ui::key_action(
                 'activate',
                 get_string('key_activate', 'local_mcpconnector'),
                 $panelkeyid,
                 $name
             );
         } else {
-            $actions[] = local_mcpconnector_render_key_action(
+            $actions[] = admin_ui::key_action(
                 'suspend',
                 get_string('key_suspend', 'local_mcpconnector'),
                 $panelkeyid,
                 $name
             );
         }
-        $actions[] = local_mcpconnector_render_key_action(
+        $actions[] = admin_ui::key_action(
             'revoke',
             get_string('key_revoke', 'local_mcpconnector'),
             $panelkeyid,
             $name
         );
         if ($user) {
-            $actions[] = local_mcpconnector_render_key_action(
+            $actions[] = admin_ui::key_action(
                 'regenerate',
                 get_string('key_regenerate_email', 'local_mcpconnector'),
                 $panelkeyid,

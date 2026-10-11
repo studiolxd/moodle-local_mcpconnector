@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Update a course section's name, summary and/or visibility.
@@ -112,7 +113,7 @@ final class update_section extends external_api {
         ]);
 
         if ($name === null && $summary === null && $summaryformat === null && $visible === null) {
-            \local_mcpconnector\local\reject::because('error_sectionnothingtoupdate');
+            reject::because('error_sectionnothingtoupdate');
         }
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);

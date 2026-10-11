@@ -22,9 +22,12 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\admin_ui;
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\services;
+
 
 require(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
 admin_externalpage_setup('local_mcpconnector');
@@ -33,7 +36,7 @@ $action = optional_param('action', '', PARAM_ALPHANUMEXT);
 $serviceshortname = optional_param('service', '', PARAM_ALPHANUMEXT);
 $notifications = [];
 
-$created = local_mcpconnector_ensure_services();
+$created = services::ensure();
 if ($created > 0) {
     $notifications[] = [
         'message' => get_string('services_created', 'local_mcpconnector', $created),
@@ -66,8 +69,8 @@ if ($action === 'save_license' && confirm_sesskey()) {
     }
 
     // Validate the effective license (the freshly submitted one, or the stored one if blank).
-    $effectivelicense = $license !== '' ? $license : local_mcpconnector_get_license_key();
-    $result = local_mcpconnector_validate_license($effectivelicense);
+    $effectivelicense = $license !== '' ? $license : license::key();
+    $result = license::validate($effectivelicense);
 
     set_config('license_status', $result['status'], 'local_mcpconnector');
     set_config('license_checked_at', time(), 'local_mcpconnector');
@@ -110,7 +113,7 @@ if (!empty($notifications)) {
     }
 }
 
-local_mcpconnector_print_tabs('license');
+admin_ui::print_tabs('license');
 
 $licensekey = (string) get_config('local_mcpconnector', 'license_key');
 $panelsecret = (string) get_config('local_mcpconnector', 'panel_secret');
@@ -127,7 +130,7 @@ $licensecachettl = 600; // 10 minutes.
 $licensestale = $checkedat === 0 || (time() - $checkedat) > $licensecachettl;
 
 if ($licensekey !== '' && ($licensestale || $recheck)) {
-    $result = local_mcpconnector_validate_license($licensekey);
+    $result = license::validate($licensekey);
     set_config('license_status', $result['status'], 'local_mcpconnector');
     set_config('license_checked_at', time(), 'local_mcpconnector');
     if ($result['message'] !== '') {
@@ -149,7 +152,7 @@ if ($licensestatus !== 'ok') {
     echo $OUTPUT->notification(get_string('license_required', 'local_mcpconnector'), 'warning');
 }
 
-echo local_mcpconnector_render_panel_changed_notice();
+echo admin_ui::panel_changed_notice();
 
 echo $OUTPUT->heading(get_string('license_heading', 'local_mcpconnector'), 2);
 

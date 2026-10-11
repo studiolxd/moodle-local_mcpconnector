@@ -16,6 +16,7 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\services;
 /**
  * Tests that the plugin services get their local_mcpconnector_* functions on a
  * clean install, and that installs made before 1.3.4 — whose services were
@@ -31,17 +32,16 @@ namespace local_mcpconnector;
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \xmldb_local_mcpconnector_install
- * @covers     \local_mcpconnector_add_missing_plugin_functions
+ * @covers     \local_mcpconnector\local\services::add_missing_plugin_functions
  */
 #[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_install')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_add_missing_plugin_functions')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 final class service_functions_install_test extends \advanced_testcase {
     /**
-     * Loads the plugin library and install hook.
+     * Loads the install hook.
      */
     private function load(): void {
         global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         require_once($CFG->dirroot . '/local/mcpconnector/db/install.php');
         require_once($CFG->libdir . '/upgradelib.php');
     }
@@ -52,7 +52,7 @@ final class service_functions_install_test extends \advanced_testcase {
      */
     private function wipe_to_preinstall(): void {
         global $DB;
-        foreach (local_mcpconnector_get_service_definitions() as $definition) {
+        foreach (services::definitions() as $definition) {
             $serviceid = $DB->get_field('external_services', 'id', ['shortname' => $definition['shortname']]);
             if ($serviceid) {
                 $DB->delete_records('external_services_functions', ['externalserviceid' => $serviceid]);
@@ -88,7 +88,7 @@ final class service_functions_install_test extends \advanced_testcase {
      * @return string[]
      */
     private function plugin_functions_of(string $shortname): array {
-        foreach (local_mcpconnector_get_service_definitions() as $definition) {
+        foreach (services::definitions() as $definition) {
             if ($definition['shortname'] === $shortname) {
                 $names = array_values(array_filter(
                     $definition['functions'],
@@ -118,8 +118,8 @@ final class service_functions_install_test extends \advanced_testcase {
 
         // The bug, as it was: services created before the functions exist.
         $this->wipe_to_preinstall();
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
         $this->assertSame(
             $this->plugin_functions_of('mcpconnector_admin'),
             $this->missing_plugin_functions('mcpconnector_admin')
@@ -128,7 +128,7 @@ final class service_functions_install_test extends \advanced_testcase {
         // The install hook, from that same pre-install state.
         $this->wipe_to_preinstall();
         xmldb_local_mcpconnector_install();
-        foreach (local_mcpconnector_get_service_definitions() as $definition) {
+        foreach (services::definitions() as $definition) {
             $this->assertSame([], $this->missing_plugin_functions($definition['shortname']), $definition['shortname']);
         }
     }
@@ -141,7 +141,7 @@ final class service_functions_install_test extends \advanced_testcase {
         // An install made before 1.3.4: services without plugin functions,
         // then Moodle registers them.
         $this->wipe_to_preinstall();
-        local_mcpconnector_ensure_services();
+        services::ensure();
         external_update_descriptions('local_mcpconnector');
         $this->assertNotEmpty($this->missing_plugin_functions('mcpconnector_admin'));
 
@@ -174,7 +174,7 @@ final class service_functions_install_test extends \advanced_testcase {
             'functionname' => $extra,
         ]);
 
-        $this->assertGreaterThan(0, local_mcpconnector_add_missing_plugin_functions());
+        $this->assertGreaterThan(0, services::add_missing_plugin_functions());
 
         $after = $this->service_functions('mcpconnector_admin');
         $this->assertSame([], $this->missing_plugin_functions('mcpconnector_admin'));
@@ -182,7 +182,7 @@ final class service_functions_install_test extends \advanced_testcase {
         $this->assertContains($extra, $after);
 
         // Idempotent: a second run adds nothing.
-        $this->assertSame(0, local_mcpconnector_add_missing_plugin_functions());
+        $this->assertSame(0, services::add_missing_plugin_functions());
         $this->assertSame($after, $this->service_functions('mcpconnector_admin'));
     }
 }

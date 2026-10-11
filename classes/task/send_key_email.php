@@ -25,6 +25,8 @@
 namespace local_mcpconnector\task;
 
 use core\task\adhoc_task;
+use local_mcpconnector\local\key_email;
+use local_mcpconnector\local\keys;
 
 /**
  * Sends the key email outside the request that provisioned the user.
@@ -46,9 +48,7 @@ final class send_key_email extends adhoc_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG, $DB;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
 
         $data = $this->get_custom_data();
         $userid = (int) ($data->userid ?? 0);
@@ -78,14 +78,14 @@ final class send_key_email extends adhoc_task {
             return;
         }
 
-        if (!local_mcpconnector_send_key_email($user, $mcpkey, $mcpurl)) {
+        if (!key_email::send($user, $mcpkey, $mcpurl)) {
             // Throw so Moodle retries with backoff: this task holds the only
             // copy of the key value that will ever exist.
             throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', 'email_failed');
         }
 
         if ($panelkeyid !== '') {
-            local_mcpconnector_mark_local_key_sent($panelkeyid);
+            keys::mark_sent($panelkeyid);
         }
 
         mtrace('local_mcpconnector: MCP key emailed to user ' . $userid . '.');

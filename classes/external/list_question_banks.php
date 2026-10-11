@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\compat;
 
 /**
  * List a course's question banks and their categories (with ids and counts).
@@ -65,7 +66,7 @@ final class list_question_banks extends external_api {
 
         self::validate_context($coursecontext);
 
-        \local_mcpconnector\local\compat::require_question_bank('local_mcpconnector_list_question_banks');
+        compat::require_question_bank('local_mcpconnector_list_question_banks');
 
         // Candidate banks, then the ones this user may see: since 5.0 the
         // question capabilities live on each bank's MODULE context, where a

@@ -16,6 +16,8 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\panel;
 /**
  * Tests for the MCP endpoint URL the panel returns on `/api/moodle/verify`.
  *
@@ -27,19 +29,16 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_validate_license
- * @covers     \local_mcpconnector_is_https_url
+ * @covers     \local_mcpconnector\local\license::validate
+ * @covers     \local_mcpconnector\local\panel::is_https_url
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_validate_license')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_is_https_url')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\panel::class)]
 final class license_verify_mcp_url_test extends \advanced_testcase {
     /**
-     * Loads the plugin library and configures a signable panel connection.
+     * Configures a signable panel connection.
      */
     private function setup_panel(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         set_config('panel_url', 'https://panel.example.com', 'local_mcpconnector');
         set_config('panel_secret', 'secret-1', 'local_mcpconnector');
     }
@@ -54,10 +53,10 @@ final class license_verify_mcp_url_test extends \advanced_testcase {
             'mcpUrl' => 'https://acme.slxd.app/mcp/lmsmcp/conn-1',
         ]));
 
-        $result = local_mcpconnector_validate_license('lic-1');
+        $result = license::validate('lic-1');
 
         $this->assertSame('ok', $result['status']);
-        $this->assertSame('https://acme.slxd.app/mcp/lmsmcp/conn-1', local_mcpconnector_get_mcp_url());
+        $this->assertSame('https://acme.slxd.app/mcp/lmsmcp/conn-1', panel::mcp_url());
     }
 
     public function test_non_https_mcp_url_is_not_stored(): void {
@@ -71,10 +70,10 @@ final class license_verify_mcp_url_test extends \advanced_testcase {
             'mcpUrl' => 'http://insecure.example.com/mcp',
         ]));
 
-        $result = local_mcpconnector_validate_license('lic-1');
+        $result = license::validate('lic-1');
 
         $this->assertSame('ok', $result['status']);
-        $this->assertSame('', local_mcpconnector_get_mcp_url());
+        $this->assertSame('', panel::mcp_url());
     }
 
     public function test_missing_mcp_url_keeps_the_previous_value(): void {
@@ -88,19 +87,16 @@ final class license_verify_mcp_url_test extends \advanced_testcase {
             'valid' => true,
         ]));
 
-        $result = local_mcpconnector_validate_license('lic-1');
+        $result = license::validate('lic-1');
 
         $this->assertSame('ok', $result['status']);
-        $this->assertSame('https://acme.slxd.app/mcp/lmsmcp/old', local_mcpconnector_get_mcp_url());
+        $this->assertSame('https://acme.slxd.app/mcp/lmsmcp/old', panel::mcp_url());
     }
 
     public function test_is_https_url_rejects_non_https_and_malformed_values(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
-        $this->assertTrue(local_mcpconnector_is_https_url('https://acme.slxd.app/mcp/x'));
-        $this->assertFalse(local_mcpconnector_is_https_url('http://acme.slxd.app/mcp/x'));
-        $this->assertFalse(local_mcpconnector_is_https_url('javascript:alert(1)'));
-        $this->assertFalse(local_mcpconnector_is_https_url(''));
+        $this->assertTrue(panel::is_https_url('https://acme.slxd.app/mcp/x'));
+        $this->assertFalse(panel::is_https_url('http://acme.slxd.app/mcp/x'));
+        $this->assertFalse(panel::is_https_url('javascript:alert(1)'));
+        $this->assertFalse(panel::is_https_url(''));
     }
 }

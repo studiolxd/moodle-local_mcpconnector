@@ -35,8 +35,8 @@ Checklist para cada ronda de pruebas en el Moodle local. El panel dev corre en
    local (p. ej. `http://localhost:8888`) → copiar la **clave de licencia** y
    el **secreto de panel** (se muestran UNA vez).
 4. La pestaña License ya NO tiene un campo «URL del panel» (apunta a
-   `https://lmsmcp.slxd.app` por defecto — ver `local_mcpconnector_api_base_url()`
-   en `lib.php`). Para desarrollo contra el panel local, fuerza el valor desde
+   `https://lmsmcp.slxd.app` por defecto — ver `\local_mcpconnector\local\panel::base_url()`
+   en `classes/local/panel.php`). Para desarrollo contra el panel local, fuerza el valor desde
    `config.php` del Moodle de pruebas, ANTES de validar la licencia:
    ```php
    $CFG->forced_plugin_settings['local_mcpconnector']['panel_url'] = 'http://localhost:3000';

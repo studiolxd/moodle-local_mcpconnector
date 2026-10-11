@@ -20,6 +20,8 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
+use local_mcpconnector\local\url_file;
 
 /**
  * Create an H5P activity (mod_h5pactivity) downloading its .h5p package from
@@ -94,7 +96,7 @@ final class create_h5p extends external_api {
 
         // An .h5p is a zip whose manifest is h5p.json (cheap sanity check —
         // core validates the package fully when it deploys it).
-        $draftitemid = \local_mcpconnector\local\url_file::fetch_to_draft(
+        $draftitemid = url_file::fetch_to_draft(
             $packageurl,
             self::package_filename($packageurl),
             'package.h5p',
@@ -104,7 +106,7 @@ final class create_h5p extends external_api {
                     && $zip->locateName('h5p.json', \ZipArchive::FL_NODIR) !== false;
                 $zip->close();
                 if (!$ish5p) {
-                    \local_mcpconnector\local\reject::because('error_noth5ppackage');
+                    reject::because('error_noth5ppackage');
                 }
             }
         );

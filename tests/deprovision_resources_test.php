@@ -16,8 +16,10 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\tokens;
 /**
- * Tests for local_mcpconnector_deprovision_resources() — the cleanup shared by
+ * Tests for services::deprovision() — the cleanup shared by
  * the uninstall hook and the manual "Deprovision" button on services.php. Must
  * wipe every service/token/authorization it provisioned and mark local key
  * metadata as revoked, and must never abort local cleanup just because the
@@ -27,10 +29,10 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_deprovision_resources
+ * @covers     \local_mcpconnector\local\services::deprovision
  * @covers     \xmldb_local_mcpconnector_uninstall
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_deprovision_resources')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 #[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_uninstall')]
 final class deprovision_resources_test extends \advanced_testcase {
     /**
@@ -41,10 +43,9 @@ final class deprovision_resources_test extends \advanced_testcase {
      * @return int Teacher service id.
      */
     private function seed_teacher_key(\stdClass $user): int {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
 
-        local_mcpconnector_ensure_services();
+        services::ensure();
         $serviceid = (int) $DB->get_field(
             'external_services',
             'id',
@@ -57,7 +58,7 @@ final class deprovision_resources_test extends \advanced_testcase {
             'userid' => $user->id,
             'timecreated' => time(),
         ]);
-        local_mcpconnector_rotate_user_token($user->id, $serviceid, 0);
+        tokens::rotate($user->id, $serviceid, 0);
         $DB->insert_record('local_mcpconnector_keys', (object) [
             'userid' => $user->id,
             'panelkeyid' => '6f9619ff-8b86-4d01-b42d-' . str_pad(dechex($user->id), 12, '0', STR_PAD_LEFT),
@@ -73,8 +74,7 @@ final class deprovision_resources_test extends \advanced_testcase {
     }
 
     public function test_removes_every_provisioned_resource(): void {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();
@@ -83,10 +83,10 @@ final class deprovision_resources_test extends \advanced_testcase {
 
         // No panel_secret is configured, so the revoke-all call fails at the
         // signing step (that's fine — this test only cares about local cleanup).
-        $result = local_mcpconnector_deprovision_resources('test');
+        $result = services::deprovision('test');
         $this->assertDebuggingCalled();
 
-        $shortnames = array_column(local_mcpconnector_get_service_definitions(), 'shortname');
+        $shortnames = array_column(services::definitions(), 'shortname');
         $this->assertSame(count($shortnames), $result['servicesremoved']);
         [$insql, $params] = $DB->get_in_or_equal($shortnames, SQL_PARAMS_NAMED);
         $this->assertSame(0, $DB->count_records_select('external_services', "shortname {$insql}", $params));
@@ -103,8 +103,7 @@ final class deprovision_resources_test extends \advanced_testcase {
     }
 
     public function test_unreachable_panel_does_not_block_local_cleanup(): void {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();
@@ -113,7 +112,7 @@ final class deprovision_resources_test extends \advanced_testcase {
 
         // No panel_secret is configured, so the revoke-all call fails at the
         // signing step, before any HTTP request is attempted.
-        $result = local_mcpconnector_deprovision_resources('test');
+        $result = services::deprovision('test');
         $this->assertDebuggingCalled();
 
         $this->assertFalse($result['panel']['ok']);
@@ -123,7 +122,6 @@ final class deprovision_resources_test extends \advanced_testcase {
 
     public function test_uninstall_hook_delegates_to_shared_cleanup(): void {
         global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         require_once($CFG->dirroot . '/local/mcpconnector/db/uninstall.php');
         $this->resetAfterTest();
         $this->setAdminUser();

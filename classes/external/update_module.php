@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Update an existing course module (name, intro, visibility, completion, idnumber).
@@ -214,22 +215,22 @@ final class update_module extends external_api {
         require_capability('moodle/course:manageactivities', $modcontext);
 
         if ($content !== null && $cm->modname !== 'page') {
-            \local_mcpconnector\local\reject::because('error_contentpageonly', $cm->modname);
+            reject::because('error_contentpageonly', $cm->modname);
         }
 
         $scormrules = $completionscormstatus !== null || $completionstatusallscos !== null;
         if ($scormrules && $cm->modname !== 'scorm') {
-            \local_mcpconnector\local\reject::because('error_scormrulesonly', $cm->modname);
+            reject::because('error_scormrulesonly', $cm->modname);
         }
         $quizrules = $completionpassorattemptsexhausted !== null || $completionminattempts !== null;
         if ($quizrules && $cm->modname !== 'quiz') {
-            \local_mcpconnector\local\reject::because('error_quizrulesonly', $cm->modname);
+            reject::because('error_quizrulesonly', $cm->modname);
         }
         if (
             $completionscormstatus !== null
                 && !in_array($completionscormstatus, ['passed', 'completed', 'passedorcompleted', 'none'], true)
         ) {
-            \local_mcpconnector\local\reject::because('error_completionscormstatus');
+            reject::because('error_completionscormstatus');
         }
 
         // Showing/hiding is its own capability in core (the settings form
@@ -251,7 +252,7 @@ final class update_module extends external_api {
                 'courseid' => $course->id,
             ]);
             if (!grade_verify_idnumber($idnumber, $course->id, $gradeitem ?: null, $cm)) {
-                \local_mcpconnector\local\reject::because(
+                reject::because(
                     'error_idnumbertaken',
                     (object) ['idnumber' => $idnumber, 'courseid' => $course->id]
                 );
@@ -260,7 +261,7 @@ final class update_module extends external_api {
 
         if ($availability !== null) {
             if (empty($CFG->enableavailability)) {
-                \local_mcpconnector\local\reject::because('error_availabilitydisabled');
+                reject::because('error_availabilitydisabled');
             }
             $availability = trim($availability);
             // Accept the JSON literal null as "remove", like the empty string.
@@ -273,12 +274,12 @@ final class update_module extends external_api {
                 // and core's own failure is an opaque coding_exception.
                 $decoded = json_decode($availability);
                 if (!is_object($decoded)) {
-                    \local_mcpconnector\local\reject::because('error_availabilitynotjson');
+                    reject::because('error_availabilitynotjson');
                 }
                 try {
                     new \core_availability\tree($decoded);
                 } catch (\Throwable $e) {
-                    \local_mcpconnector\local\reject::because('error_availabilityinvalid', $e->getMessage());
+                    reject::because('error_availabilityinvalid', $e->getMessage());
                 }
             }
         }
@@ -295,7 +296,7 @@ final class update_module extends external_api {
         $touchescompletion = $completion !== null || $completionrules || $completionexpected !== null;
 
         if ($touchescompletion && empty($course->enablecompletion)) {
-            \local_mcpconnector\local\reject::because('error_coursecompletiondisabled');
+            reject::because('error_coursecompletiondisabled');
         }
 
         $needsfullupdate = $intro !== null || $introformat !== null

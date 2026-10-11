@@ -25,6 +25,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\panel;
+use local_mcpconnector\local\services;
+
 /**
  * Execute the plugin upgrade steps from the given old version.
  *
@@ -34,10 +38,8 @@
 function xmldb_local_mcpconnector_upgrade($oldversion) {
     global $CFG, $DB;
 
-    require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
     if ($oldversion < 2026012001) {
-        local_mcpconnector_ensure_services();
+        services::ensure();
 
         if (get_config('local_mcpconnector', 'license_status') === false) {
             set_config('license_status', 'missing', 'local_mcpconnector');
@@ -69,8 +71,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
 
     if ($oldversion < 2026020500) {
         // Sync all service functions from generated definitions.
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026020500, 'local', 'mcpconnector');
     }
@@ -121,8 +123,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // New plugin webservice functions (update_module, create_module,
         // create_scorm): re-sync the role services so their function
         // whitelists pick them up.
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026071400, 'local', 'mcpconnector');
     }
@@ -144,7 +146,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         );
 
         // 2. Recreate the services the 2.3 upgrade deleted (now detached).
-        local_mcpconnector_ensure_services();
+        services::ensure();
 
         // 3. Register this plugin's external functions NOW (upgrade.php runs
         // BEFORE Moodle's own external_update_descriptions, so on the 2.3
@@ -155,7 +157,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         external_update_descriptions('local_mcpconnector');
 
         // 4. Whitelists complete, including the three 2.3 functions.
-        local_mcpconnector_sync_all_service_functions();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026071401, 'local', 'mcpconnector');
     }
@@ -168,8 +170,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // touches them.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026071600, 'local', 'mcpconnector');
     }
@@ -179,8 +181,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // the new functions inside the upgrade, then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026071700, 'local', 'mcpconnector');
     }
@@ -190,8 +192,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // register the new functions inside the upgrade, then re-sync.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026071800, 'local', 'mcpconnector');
     }
@@ -202,8 +204,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026071900, 'local', 'mcpconnector');
     }
@@ -213,8 +215,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026072000, 'local', 'mcpconnector');
     }
@@ -224,8 +226,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // register inside the upgrade, then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026072200, 'local', 'mcpconnector');
     }
@@ -235,8 +237,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // upgrade, then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026072300, 'local', 'mcpconnector');
     }
@@ -245,8 +247,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // 2.14: core calendar write functions (create/delete_calendar_events)
         // added to the role whitelists. Core functions are already registered;
         // only the service whitelists need a re-sync.
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026072500, 'local', 'mcpconnector');
     }
@@ -256,8 +258,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // the upgrade, then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026073100, 'local', 'mcpconnector');
     }
@@ -267,8 +269,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // new functions inside the upgrade, then re-sync the whitelists.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026073200, 'local', 'mcpconnector');
     }
@@ -278,8 +280,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // register the new functions inside the upgrade, then re-sync.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_sync_all_service_functions();
+        services::ensure();
+        services::sync_all_functions();
 
         upgrade_plugin_savepoint(true, 2026073300, 'local', 'mcpconnector');
     }
@@ -310,13 +312,13 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // panel has never heard of, and stamping them as current would hide
         // exactly the problem. A failure to reach the panel falls back to the
         // optimistic assumption so the upgrade never blocks or cries wolf.
-        $fingerprint = local_mcpconnector_panel_fingerprint();
+        $fingerprint = license::fingerprint();
         if ($fingerprint !== '') {
             set_config('panel_fingerprint', $fingerprint, 'local_mcpconnector');
 
             $known = null;
             try {
-                $list = local_mcpconnector_panel_list_keys();
+                $list = panel::list_keys();
                 if (
                     !empty($list['ok']) && empty($list['data']['truncated']) && isset($list['data']['keys'])
                         && is_array($list['data']['keys'])
@@ -372,8 +374,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // keeping every change the administrator made to the services.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_add_missing_plugin_functions();
+        services::ensure();
+        services::add_missing_plugin_functions();
 
         upgrade_plugin_savepoint(true, 2026092900, 'local', 'mcpconnector');
     }
@@ -395,7 +397,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         // and panel-change detection was off. Those keys were minted by the
         // panel the site talks to now (nothing else could have minted them),
         // so they get its fingerprint.
-        $fingerprint = local_mcpconnector_panel_fingerprint();
+        $fingerprint = license::fingerprint();
         if ($fingerprint !== '') {
             $DB->set_field('local_mcpconnector_keys', 'panelfingerprint', $fingerprint, ['panelfingerprint' => '']);
             $stored = (string) get_config('local_mcpconnector', 'panel_fingerprint');
@@ -437,8 +439,8 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
 
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
-        local_mcpconnector_ensure_services();
-        local_mcpconnector_add_missing_plugin_functions();
+        services::ensure();
+        services::add_missing_plugin_functions();
 
         upgrade_plugin_savepoint(true, 2026101101, 'local', 'mcpconnector');
     }

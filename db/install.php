@@ -24,6 +24,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\services;
+
 /**
  * Executed on installation of Studio LXD
  *
@@ -32,7 +34,6 @@
 function xmldb_local_mcpconnector_install() {
     global $CFG;
 
-    require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
     require_once($CFG->libdir . '/upgradelib.php');
 
     // Moodle registers this plugin's db/services.php functions only AFTER this
@@ -41,8 +42,8 @@ function xmldb_local_mcpconnector_install() {
     // services were born without any local_mcpconnector_* function. Moodle's
     // own later call is idempotent.
     external_update_descriptions('local_mcpconnector');
-    local_mcpconnector_ensure_services();
-    local_mcpconnector_sync_all_service_functions();
+    services::ensure();
+    services::sync_all_functions();
 
     // The rest of the settings get their defaults from settings.php.
     set_config('license_status', 'missing', 'local_mcpconnector');

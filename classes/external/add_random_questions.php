@@ -20,6 +20,8 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\compat;
+use local_mcpconnector\local\reject;
 
 /**
  * Add N random-question slots to a quiz, drawing from a question bank category.
@@ -92,7 +94,7 @@ final class add_random_questions extends external_api {
         ]);
 
         if ($count < 1 || $count > 100) {
-            \local_mcpconnector\local\reject::because('error_randomcountrange');
+            reject::because('error_randomcountrange');
         }
 
         $cm = get_coursemodule_from_id('quiz', $cmid, 0, false, MUST_EXIST);
@@ -104,7 +106,7 @@ final class add_random_questions extends external_api {
 
         // The filtercondition shape + custom_category_condition class this
         // builds on arrived with the 5.x qbank model.
-        \local_mcpconnector\local\compat::require_question_bank('local_mcpconnector_add_random_questions');
+        compat::require_question_bank('local_mcpconnector_add_random_questions');
 
         $category = $DB->get_record('question_categories', ['id' => $categoryid], '*', MUST_EXIST);
 

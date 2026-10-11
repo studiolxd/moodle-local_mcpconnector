@@ -16,6 +16,7 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\license;
 /**
  * Tests for the 1.4.0 upgrade step.
  *
@@ -28,7 +29,6 @@ namespace local_mcpconnector;
 final class upgrade_test extends \advanced_testcase {
     public function test_keys_stamped_with_an_empty_fingerprint_get_the_current_panel(): void {
         global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         require_once($CFG->dirroot . '/local/mcpconnector/db/upgrade.php');
         require_once($CFG->libdir . '/upgradelib.php');
         $this->resetAfterTest();
@@ -53,7 +53,7 @@ final class upgrade_test extends \advanced_testcase {
         set_config('version', 2026092901, 'local_mcpconnector');
         xmldb_local_mcpconnector_upgrade(2026092901);
 
-        $current = local_mcpconnector_panel_fingerprint();
+        $current = license::fingerprint();
         $this->assertSame($current, $DB->get_field('local_mcpconnector_keys', 'panelfingerprint', ['panelkeyid' => 'empty']));
         // A key really minted for another panel keeps its stamp.
         $this->assertSame(

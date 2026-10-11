@@ -24,6 +24,8 @@
 
 namespace local_mcpconnector\selector;
 
+use local_mcpconnector\local\chat;
+use local_mcpconnector\local\services;
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
@@ -55,10 +57,8 @@ final class existing_users extends \user_selector_base {
     public function find_users($search): array {
         global $CFG, $DB;
 
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         $service = $this->options['service'] ?? '';
-        $serviceid = local_mcpconnector_get_service_id($service);
+        $serviceid = services::id($service);
         if (!$serviceid) {
             return [];
         }
@@ -75,7 +75,7 @@ final class existing_users extends \user_selector_base {
         $sqlparams = [
             $serviceid,
             isset($CFG->siteguest) ? (int) $CFG->siteguest : 0,
-            local_mcpconnector_chat_userid(),
+            chat::userid(),
         ];
 
         // Manual search SQL construction to ensure strictly positional parameters.

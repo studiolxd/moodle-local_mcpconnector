@@ -21,6 +21,9 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\category_path;
+use local_mcpconnector\local\compat;
+use local_mcpconnector\local\reject;
 use local_mcpconnector\local\url_file;
 
 /**
@@ -161,19 +164,19 @@ final class import_questions extends external_api {
         ]);
 
         if (!isset(self::FORMATS[$format])) {
-            \local_mcpconnector\local\reject::because('error_importformat', implode(', ', array_keys(self::FORMATS)));
+            reject::because('error_importformat', implode(', ', array_keys(self::FORMATS)));
         }
         if (!in_array($matchgrades, ['error', 'nearest'], true)) {
-            \local_mcpconnector\local\reject::because('error_matchgrades');
+            reject::because('error_matchgrades');
         }
         if (($questions === null || $questions === '') === ($fileurl === null || $fileurl === '')) {
-            \local_mcpconnector\local\reject::because('error_importonesource');
+            reject::because('error_importonesource');
         }
         if (($cmid === null) === ($courseid === null)) {
-            \local_mcpconnector\local\reject::because('error_importonetarget');
+            reject::because('error_importonetarget');
         }
 
-        \local_mcpconnector\local\compat::require_question_bank('local_mcpconnector_import_questions');
+        compat::require_question_bank('local_mcpconnector_import_questions');
 
         $bankmodname = \core_question\local\bank\question_bank_helper::get_default_question_bank_activity_name();
         $quiz = null;
@@ -206,7 +209,7 @@ final class import_questions extends external_api {
                 require_capability('mod/quiz:manage', $targetcontext);
                 $quiz = $DB->get_record('quiz', ['id' => $cm->instance], '*', MUST_EXIST);
             } else if ($cm->modname !== $bankmodname) {
-                \local_mcpconnector\local\reject::because('error_importcmtype', $cm->modname);
+                reject::because('error_importcmtype', $cm->modname);
             }
         }
 
@@ -230,7 +233,7 @@ final class import_questions extends external_api {
             $contexts = new \core_question\local\bank\question_edit_contexts($targetcontext);
             $targetcategory = $defaultcategory;
             if ($category !== null && trim($category) !== '') {
-                $targetcategory = \local_mcpconnector\local\category_path::ensure(
+                $targetcategory = category_path::ensure(
                     $course,
                     $contexts,
                     $defaultcategory,
@@ -271,7 +274,7 @@ final class import_questions extends external_api {
             if (!$ok) {
                 // The captured notices go in the MESSAGE: as debuginfo they
                 // would never reach a production caller.
-                \local_mcpconnector\local\reject::because(
+                reject::because(
                     'error_importfailed',
                     $notices !== '' ? \core_text::substr($notices, 0, 1000) : '-'
                 );

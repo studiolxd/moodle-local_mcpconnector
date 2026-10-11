@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Create a book (mod_book) WITH its chapters in one call — core can only
@@ -112,10 +113,10 @@ final class create_book extends external_api {
         ]);
 
         if ($chapters === []) {
-            \local_mcpconnector\local\reject::because('error_booknochapters');
+            reject::because('error_booknochapters');
         }
         if (!empty($chapters[0]['subchapter'])) {
-            \local_mcpconnector\local\reject::because('error_bookfirstsubchapter');
+            reject::because('error_bookfirstsubchapter');
         }
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);

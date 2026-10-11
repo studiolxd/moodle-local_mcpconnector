@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Delete a grade category. Its items and child categories move to the parent
@@ -73,13 +74,13 @@ final class delete_grade_category extends external_api {
 
         $category = \grade_category::fetch(['id' => $categoryid, 'courseid' => $course->id]);
         if (!$category) {
-            \local_mcpconnector\local\reject::because(
+            reject::because(
                 'error_gradecategorynotincourse',
                 (object) ['id' => $categoryid, 'courseid' => $course->id]
             );
         }
         if ($category->is_course_category()) {
-            \local_mcpconnector\local\reject::because('error_coursecategorydelete');
+            reject::because('error_coursecategorydelete');
         }
 
         $category->delete('external');

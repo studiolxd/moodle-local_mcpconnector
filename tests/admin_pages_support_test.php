@@ -16,6 +16,9 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
 /**
  * Tests for what the admin pages rely on: the user selector, the audit events
  * and the privacy export of the plugin's user preference.
@@ -24,26 +27,24 @@ namespace local_mcpconnector;
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\selector\potential_users
- * @covers     \local_mcpconnector_trigger_key_event
+ * @covers     \local_mcpconnector\local\keys::log_event
  * @covers     \local_mcpconnector\privacy\provider
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(selector\potential_users::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(privacy\provider::class)]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_trigger_key_event')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class admin_pages_support_test extends \advanced_testcase {
     /**
-     * Loads the library and seeds the services.
+     * Seeds the plugin services.
      */
-    private function require_lib(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        local_mcpconnector_ensure_services();
+    private function seed_services(): void {
+        services::ensure();
     }
 
     public function test_admin_selector_finds_admins_beyond_the_first_page_of_users(): void {
         global $CFG;
         $this->resetAfterTest();
-        $this->require_lib();
+        $this->seed_services();
         $generator = $this->getDataGenerator();
 
         // Plenty of non-admins sorting before the admin: filtering admins after
@@ -71,7 +72,7 @@ final class admin_pages_support_test extends \advanced_testcase {
     public function test_key_actions_are_logged(): void {
         global $DB;
         $this->resetAfterTest();
-        $this->require_lib();
+        $this->seed_services();
         $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();
         $id = $DB->insert_record('local_mcpconnector_keys', (object) [
@@ -84,8 +85,8 @@ final class admin_pages_support_test extends \advanced_testcase {
         $row = $DB->get_record('local_mcpconnector_keys', ['id' => $id]);
 
         $sink = $this->redirectEvents();
-        local_mcpconnector_trigger_key_event('key_revoked', $row);
-        local_mcpconnector_trigger_key_event('key_regenerated', $row);
+        keys::log_event('key_revoked', $row);
+        keys::log_event('key_regenerated', $row);
         $events = $sink->get_events();
         $sink->close();
 
@@ -99,9 +100,9 @@ final class admin_pages_support_test extends \advanced_testcase {
 
     public function test_opt_out_preference_is_exported(): void {
         $this->resetAfterTest();
-        $this->require_lib();
+        $this->seed_services();
         $user = $this->getDataGenerator()->create_user();
-        local_mcpconnector_set_user_optout((int) $user->id, 'mcpconnector_student', true);
+        sync::set_optout((int) $user->id, 'mcpconnector_student', true);
 
         privacy\provider::export_user_preferences((int) $user->id);
 

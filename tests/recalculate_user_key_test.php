@@ -16,6 +16,9 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\tokens;
 /**
  * Reconciliation tests for local_mcpconnector_recalculate_user_key — the
  * paths that must never touch the panel: an unchanged live key is kept as-is
@@ -25,9 +28,9 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_recalculate_user_key
+ * @covers     \local_mcpconnector\local\keys::recalculate
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_recalculate_user_key')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class recalculate_user_key_test extends \advanced_testcase {
     /**
      * Seeds the plugin services and assigns the user to the teacher one,
@@ -37,10 +40,9 @@ final class recalculate_user_key_test extends \advanced_testcase {
      * @return int Teacher service id.
      */
     private function seed_teacher_key(\stdClass $user): int {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
 
-        local_mcpconnector_ensure_services();
+        services::ensure();
         $serviceid = (int) $DB->get_field(
             'external_services',
             'id',
@@ -53,7 +55,7 @@ final class recalculate_user_key_test extends \advanced_testcase {
             'userid' => $user->id,
             'timecreated' => time(),
         ]);
-        local_mcpconnector_rotate_user_token($user->id, $serviceid, 0);
+        tokens::rotate($user->id, $serviceid, 0);
         $DB->insert_record('local_mcpconnector_keys', (object) [
             'userid' => $user->id,
             'panelkeyid' => '6f9619ff-8b86-4d01-b42d-' . str_pad(dechex($user->id), 12, '0', STR_PAD_LEFT),
@@ -75,7 +77,7 @@ final class recalculate_user_key_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $this->seed_teacher_key($user);
 
-        $result = local_mcpconnector_recalculate_user_key((int) $user->id);
+        $result = keys::recalculate((int) $user->id);
 
         // Ok with no error = the fast path: nothing changed, key preserved.
         // (Any panel path would fail loudly here — no panel secret configured.)
@@ -88,8 +90,7 @@ final class recalculate_user_key_test extends \advanced_testcase {
     }
 
     public function test_user_without_assignments_is_cleaned_up(): void {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
         $this->resetAfterTest();
         $this->setAdminUser();
         $user = $this->getDataGenerator()->create_user();
@@ -103,7 +104,7 @@ final class recalculate_user_key_test extends \advanced_testcase {
         );
         $DB->delete_records('local_mcpconnector_keys', ['userid' => $user->id]);
 
-        $result = local_mcpconnector_recalculate_user_key((int) $user->id);
+        $result = keys::recalculate((int) $user->id);
 
         $this->assertTrue($result['ok']);
         $this->assertSame('key_deleted', $result['error']);
@@ -114,15 +115,13 @@ final class recalculate_user_key_test extends \advanced_testcase {
     }
 
     public function test_unprovisioned_user_resolves_to_cleanup(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         $this->resetAfterTest();
         $user = $this->getDataGenerator()->create_user();
 
         // The plugin's install seeds the services, so a user who was never
         // provisioned lands on the no-assignments cleanup path — a no-op
         // "key_deleted", never an error.
-        $result = local_mcpconnector_recalculate_user_key((int) $user->id);
+        $result = keys::recalculate((int) $user->id);
         $this->assertTrue($result['ok']);
         $this->assertSame('key_deleted', $result['error']);
     }

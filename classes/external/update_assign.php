@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Configure an assignment (mod_assign): dates, grading (points or scale),
@@ -150,13 +151,13 @@ final class update_assign extends external_api {
         ]);
 
         if ($params['grade'] !== null && $params['scaleid'] !== null) {
-            \local_mcpconnector\local\reject::because('error_gradeorscale');
+            reject::because('error_gradeorscale');
         }
         if (
             $params['attemptreopenmethod'] !== null
                 && !in_array($params['attemptreopenmethod'], ['none', 'manual', 'untilpass'], true)
         ) {
-            \local_mcpconnector\local\reject::because('error_attemptreopenmethod');
+            reject::because('error_attemptreopenmethod');
         }
 
         $cm = get_coursemodule_from_id('assign', $params['cmid'], 0, false, MUST_EXIST);
@@ -260,7 +261,7 @@ final class update_assign extends external_api {
 
         $scale = \grade_scale::fetch(['id' => $scaleid]);
         if (!$scale || ((int) $scale->courseid !== 0 && (int) $scale->courseid !== $courseid)) {
-            \local_mcpconnector\local\reject::because(
+            reject::because(
                 'error_scalenotincourse',
                 (object) ['id' => $scaleid, 'courseid' => $courseid]
             );

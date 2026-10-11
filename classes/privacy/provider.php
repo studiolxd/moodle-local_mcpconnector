@@ -24,14 +24,15 @@
 
 namespace local_mcpconnector\privacy;
 
+use context;
+use context_system;
 use core_privacy\local\metadata\collection;
 use core_privacy\local\request\approved_contextlist;
 use core_privacy\local\request\approved_userlist;
 use core_privacy\local\request\contextlist;
 use core_privacy\local\request\userlist;
 use core_privacy\local\request\writer;
-use context;
-use context_system;
+use local_mcpconnector\local\keys;
 
 /**
  * Privacy provider for local_mcpconnector.
@@ -251,10 +252,8 @@ final class provider implements
      * @param int $userid
      */
     private static function revoke_external_keys(int $userid): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         try {
-            local_mcpconnector_delete_user_keys($userid);
+            keys::delete_for_user($userid);
         } catch (\Throwable $e) {
             debugging('local_mcpconnector: privacy deletion could not revoke panel keys for user '
                 . $userid . ': ' . $e->getMessage(), DEBUG_DEVELOPER);

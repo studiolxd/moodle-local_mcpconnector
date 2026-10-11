@@ -22,8 +22,10 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\admin_ui;
+use local_mcpconnector\local\services;
+
 require(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
 $shortname = required_param('service', PARAM_ALPHANUMEXT);
@@ -35,13 +37,13 @@ admin_externalpage_setup(
     new moodle_url('/local/mcpconnector/service.php', ['service' => $shortname])
 );
 
-$definitions = local_mcpconnector_get_service_definitions();
+$definitions = services::definitions();
 $validshortnames = array_column($definitions, 'shortname');
 if (!in_array($shortname, $validshortnames, true)) {
     throw new moodle_exception('invalidservice', 'local_mcpconnector');
 }
 
-local_mcpconnector_ensure_services();
+services::ensure();
 
 $service = $DB->get_record('external_services', ['shortname' => $shortname], '*', IGNORE_MISSING);
 if (!$service) {
@@ -54,7 +56,7 @@ $current = $DB->get_records_menu(
     '',
     'functionname,functionname'
 );
-$choices = local_mcpconnector_get_external_function_choices();
+$choices = services::function_choices();
 
 $PAGE->set_title(get_string('editfunctions', 'local_mcpconnector'));
 $PAGE->set_heading(get_string('editfunctions', 'local_mcpconnector'));
@@ -77,7 +79,7 @@ if ($data = $form->get_data()) {
     if (!is_array($functions)) {
         $functions = [$functions];
     }
-    local_mcpconnector_set_service_functions((int) $service->id, $functions);
+    services::set_functions((int) $service->id, $functions);
     redirect(
         new moodle_url('/local/mcpconnector/index.php'),
         get_string('service_updated', 'local_mcpconnector', $shortname),
@@ -89,7 +91,7 @@ if ($data = $form->get_data()) {
 
 echo $OUTPUT->header();
 
-local_mcpconnector_print_tabs('services');
+admin_ui::print_tabs('services');
 
 
 

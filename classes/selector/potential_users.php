@@ -24,6 +24,8 @@
 
 namespace local_mcpconnector\selector;
 
+use local_mcpconnector\local\chat;
+use local_mcpconnector\local\services;
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;
@@ -55,17 +57,15 @@ final class potential_users extends \user_selector_base {
     public function find_users($search): array {
         global $CFG, $DB;
 
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         $service = $this->options['service'] ?? '';
-        $serviceid = local_mcpconnector_get_service_id($service);
+        $serviceid = services::id($service);
         if (!$serviceid) {
             return [];
         }
 
         $limit = $this->options['perpage'] ?? 100;
 
-        $role = local_mcpconnector_role_from_service($service);
+        $role = services::role_of($service);
         // The chat service account is excluded like the guest: it is not a person,
         // and its key is provisioned from the Chat tab, never from here.
         $wheres = ['u.deleted = 0', 'u.suspended = 0', 'u.confirmed = 1', 'u.id <> ?', 'u.id <> ?'];
@@ -73,7 +73,7 @@ final class potential_users extends \user_selector_base {
 
         $sqlparams = [
             isset($CFG->siteguest) ? (int) $CFG->siteguest : 0,
-            local_mcpconnector_chat_userid(),
+            chat::userid(),
             $serviceid,
         ];
 

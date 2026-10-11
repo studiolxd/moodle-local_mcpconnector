@@ -22,6 +22,9 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\chat;
+use local_mcpconnector\local\services;
+
 /**
  * Executed on plugin uninstall.
  *
@@ -31,16 +34,15 @@ function xmldb_local_mcpconnector_uninstall() {
     global $CFG, $DB;
 
     require_once($CFG->dirroot . '/lib/accesslib.php');
-    require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 
     // Best-effort: an unreachable panel must never block the uninstall. Errors
     // are already logged with debugging() inside the shared helper.
-    local_mcpconnector_deprovision_resources('uninstall');
+    services::deprovision('uninstall');
 
     // The chat service account outlives the plugin (deleting user accounts at
     // uninstall time would be a surprise), but its privileges must not: take the
     // system role back and suspend it, so what is left behind is an inert record.
-    $chatuserid = local_mcpconnector_chat_userid();
+    $chatuserid = chat::userid();
     if ($chatuserid > 0) {
         $chatrole = (string) get_config('local_mcpconnector', 'chat_role');
         $roleid = $chatrole !== ''

@@ -22,8 +22,12 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\admin_ui;
+use local_mcpconnector\local\chat;
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\panel;
+
 require(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 
 admin_externalpage_setup('local_mcpconnector_chat');
@@ -34,8 +38,8 @@ $confirm = optional_param('confirm', 0, PARAM_BOOL);
 // not something a cross-site link should be able to trigger.
 $check = optional_param('check', 0, PARAM_BOOL) && confirm_sesskey();
 
-$roleoptions = local_mcpconnector_chat_role_options();
-$licenseok = local_mcpconnector_license_is_valid();
+$roleoptions = chat::role_options();
+$licenseok = license::is_valid();
 
 if ($action === 'provision' && confirm_sesskey()) {
     // A site-wide identity with a system role: site configuration rights only.
@@ -64,7 +68,7 @@ if ($action === 'provision' && confirm_sesskey()) {
     // the organisation, and regenerating cuts the previous one off: say so once
     // more, with the chosen role spelled out, before anything happens.
     if (!$confirm) {
-        $existing = local_mcpconnector_chat_userid() > 0;
+        $existing = chat::userid() > 0;
         $continueurl = new moodle_url('/local/mcpconnector/chat.php', [
             'action' => 'provision',
             'role' => $role,
@@ -72,7 +76,7 @@ if ($action === 'provision' && confirm_sesskey()) {
             'sesskey' => sesskey(),
         ]);
         echo $OUTPUT->header();
-        local_mcpconnector_print_tabs('chat');
+        admin_ui::print_tabs('chat');
         echo $OUTPUT->confirm(
             get_string(
                 $existing ? 'chat_regenerate_confirm' : 'chat_create_confirm',
@@ -86,7 +90,7 @@ if ($action === 'provision' && confirm_sesskey()) {
         die();
     }
 
-    $result = local_mcpconnector_chat_provision($role);
+    $result = chat::provision($role);
     if ($result['ok']) {
         \local_mcpconnector\event\chat_identity_provisioned::create([
             'context' => context_system::instance(),
@@ -108,7 +112,7 @@ if ($action === 'provision' && confirm_sesskey()) {
         get_string(
             'chat_provision_failed',
             'local_mcpconnector',
-            local_mcpconnector_chat_error_message((string) $result['error'])
+            chat::error_message((string) $result['error'])
         ),
         null,
         \core\output\notification::NOTIFY_ERROR
@@ -119,7 +123,7 @@ if ($action === 'provision' && confirm_sesskey()) {
 // worth two HTTP round trips per refresh (the License tab learnt that the hard
 // way). "Check now" is what asks for the real thing. The token probe does not
 // need the license — it is a call to this very site.
-$status = local_mcpconnector_chat_status((bool) $check && $licenseok, (bool) $check);
+$status = chat::status((bool) $check && $licenseok, (bool) $check);
 if ($check) {
     set_config('chat_checked_at', time(), 'local_mcpconnector');
     set_config(
@@ -155,7 +159,7 @@ $checkedat = (int) get_config('local_mcpconnector', 'chat_checked_at');
 
 echo $OUTPUT->header();
 
-local_mcpconnector_print_tabs('chat');
+admin_ui::print_tabs('chat');
 
 echo $OUTPUT->heading(get_string('chat_heading', 'local_mcpconnector'), 2);
 echo html_writer::tag('p', get_string('chat_intro', 'local_mcpconnector'));
@@ -164,12 +168,12 @@ if (!$licenseok) {
     echo $OUTPUT->notification(get_string('chat_missing_license', 'local_mcpconnector'), 'warning');
 }
 
-echo local_mcpconnector_render_panel_changed_notice();
+echo admin_ui::panel_changed_notice();
 
 // The status block.
 echo $OUTPUT->heading(get_string('chat_status_heading', 'local_mcpconnector'), 3);
 
-if (local_mcpconnector_chat_userid() === 0 && !$status['registered']) {
+if (chat::userid() === 0 && !$status['registered']) {
     echo $OUTPUT->notification(get_string('chat_status_none', 'local_mcpconnector'), 'info');
 } else if ($status['ready']) {
     echo $OUTPUT->notification(get_string('chat_status_ready', 'local_mcpconnector'), 'success');
@@ -242,7 +246,7 @@ echo html_writer::alist($lines);
 
 if (!empty($status['panelerror'])) {
     echo $OUTPUT->notification(
-        local_mcpconnector_panel_error_message((string) $status['panelerror']),
+        panel::error_message((string) $status['panelerror']),
         'notifyproblem'
     );
 }
@@ -310,7 +314,7 @@ echo html_writer::end_tag('p');
 echo html_writer::empty_tag('input', [
     'type' => 'submit',
     'class' => 'btn btn-primary',
-    'value' => local_mcpconnector_chat_userid() > 0
+    'value' => chat::userid() > 0
         ? get_string('chat_regenerate', 'local_mcpconnector')
         : get_string('chat_create', 'local_mcpconnector'),
     'disabled' => $licenseok && has_capability('moodle/site:config', context_system::instance()) ? null : 'disabled',

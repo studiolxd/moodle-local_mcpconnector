@@ -16,6 +16,11 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\chat;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
+use local_mcpconnector\local\tokens;
 /**
  * The chat service account must be invisible to the automatic provisioning.
  *
@@ -26,35 +31,31 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_is_chat_user
- * @covers     \local_mcpconnector_recalculate_user_key
- * @covers     \local_mcpconnector_sync_user_auto
- * @covers     \local_mcpconnector_delete_user_keys
+ * @covers     \local_mcpconnector\local\chat::is_chat_user
+ * @covers     \local_mcpconnector\local\keys::recalculate
+ * @covers     \local_mcpconnector\local\sync::sync_user
+ * @covers     \local_mcpconnector\local\keys::delete_for_user
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_is_chat_user')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_recalculate_user_key')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_sync_user_auto')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_delete_user_keys')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\sync::class)]
 final class chat_sync_guard_test extends \advanced_testcase {
     /**
-     * Loads the plugin library, seeds its services and the chat account.
+     * Seeds the plugin services and the chat account.
      *
      * @return \stdClass The chat service account, with a manager role and a token.
      */
     private function seed_chat_identity(): \stdClass {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        services::ensure();
 
-        local_mcpconnector_ensure_services();
-
-        $user = local_mcpconnector_chat_ensure_user();
+        $user = chat::ensure_user();
         set_config('chat_userid', $user->id, 'local_mcpconnector');
         set_config('chat_role', 'manager', 'local_mcpconnector');
-        local_mcpconnector_chat_assign_role((int) $user->id, 'manager');
+        chat::assign_role((int) $user->id, 'manager');
 
-        $serviceid = (int) local_mcpconnector_get_service_id('mcpconnector_manager');
-        local_mcpconnector_authorize_user_for_service((int) $user->id, $serviceid);
-        local_mcpconnector_rotate_user_token((int) $user->id, $serviceid, 0);
+        $serviceid = (int) services::id('mcpconnector_manager');
+        services::authorize_user((int) $user->id, $serviceid);
+        tokens::rotate((int) $user->id, $serviceid, 0);
 
         return $user;
     }
@@ -65,9 +66,9 @@ final class chat_sync_guard_test extends \advanced_testcase {
         $chat = $this->seed_chat_identity();
         $other = $this->getDataGenerator()->create_user();
 
-        $this->assertTrue(local_mcpconnector_is_chat_user((int) $chat->id));
-        $this->assertFalse(local_mcpconnector_is_chat_user((int) $other->id));
-        $this->assertFalse(local_mcpconnector_is_chat_user(0));
+        $this->assertTrue(chat::is_chat_user((int) $chat->id));
+        $this->assertFalse(chat::is_chat_user((int) $other->id));
+        $this->assertFalse(chat::is_chat_user(0));
     }
 
     public function test_recalculate_leaves_the_chat_identity_alone(): void {
@@ -75,16 +76,16 @@ final class chat_sync_guard_test extends \advanced_testcase {
         $this->resetAfterTest();
         $this->setAdminUser();
         $chat = $this->seed_chat_identity();
-        $serviceid = (int) local_mcpconnector_get_service_id('mcpconnector_manager');
-        $token = local_mcpconnector_get_user_service_token((int) $chat->id, $serviceid);
+        $serviceid = (int) services::id('mcpconnector_manager');
+        $token = tokens::get((int) $chat->id, $serviceid);
 
-        $result = local_mcpconnector_recalculate_user_key((int) $chat->id);
+        $result = keys::recalculate((int) $chat->id);
 
         $this->assertTrue($result['ok']);
         $this->assertNull($result['error']);
         // No personal key row, and the chat's token is untouched.
         $this->assertFalse($DB->record_exists('local_mcpconnector_keys', ['userid' => $chat->id]));
-        $this->assertSame($token, local_mcpconnector_get_user_service_token((int) $chat->id, $serviceid));
+        $this->assertSame($token, tokens::get((int) $chat->id, $serviceid));
     }
 
     public function test_auto_sync_leaves_the_chat_identity_alone(): void {
@@ -97,7 +98,7 @@ final class chat_sync_guard_test extends \advanced_testcase {
         set_config('license_status', 'ok', 'local_mcpconnector');
         set_config('auto_sync_manager', 1, 'local_mcpconnector');
 
-        $result = local_mcpconnector_sync_user_auto($chat);
+        $result = sync::sync_user($chat);
 
         $this->assertTrue($result['ok']);
         $this->assertSame(0, $result['added']);
@@ -111,7 +112,7 @@ final class chat_sync_guard_test extends \advanced_testcase {
         $chat = $this->seed_chat_identity();
         set_config('license_status', 'ok', 'local_mcpconnector');
 
-        $result = local_mcpconnector_assign_user_to_service((int) $chat->id, 'mcpconnector_manager');
+        $result = sync::assign_user((int) $chat->id, 'mcpconnector_manager');
 
         $this->assertFalse($result['ok']);
         $this->assertSame('chat_user', $result['error']);
@@ -126,14 +127,14 @@ final class chat_sync_guard_test extends \advanced_testcase {
 
         // The panel is unreachable here, but the local bookkeeping must not keep
         // pointing at a key whose token no longer exists.
-        local_mcpconnector_delete_user_keys((int) $chat->id);
+        keys::delete_for_user((int) $chat->id);
 
         $this->assertEmpty(get_config('local_mcpconnector', 'chat_panelkeyid'));
         $this->assertEmpty(get_config('local_mcpconnector', 'chat_keylast4'));
         $this->assertNull(
-            local_mcpconnector_get_user_service_token(
+            tokens::get(
                 (int) $chat->id,
-                (int) local_mcpconnector_get_service_id('mcpconnector_manager')
+                (int) services::id('mcpconnector_manager')
             )
         );
     }

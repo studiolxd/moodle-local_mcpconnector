@@ -25,6 +25,8 @@
 namespace local_mcpconnector\task;
 
 use core\task\adhoc_task;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
 
 /**
  * Ad-hoc task that syncs all users for a service (or every service).
@@ -36,10 +38,6 @@ final class sync_all_users_adhoc extends adhoc_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         $data = $this->get_custom_data();
         $servicefilter = null;
         if (isset($data->servicefilter) && is_string($data->servicefilter) && $data->servicefilter !== '') {
@@ -47,13 +45,13 @@ final class sync_all_users_adhoc extends adhoc_task {
         }
 
         if ($servicefilter !== null) {
-            $valid = array_column(local_mcpconnector_get_service_definitions(), 'shortname');
+            $valid = array_column(services::definitions(), 'shortname');
             if (!in_array($servicefilter, $valid, true)) {
                 return;
             }
         }
 
-        $res = local_mcpconnector_sync_all_users($servicefilter);
+        $res = sync::sync_all($servicefilter);
         if (empty($res['ok'])) {
             // Nothing a retry can fix: the license only changes when an
             // administrator validates it again.

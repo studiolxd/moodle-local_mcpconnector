@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Create an activity module in a course section with sensible defaults.
@@ -201,7 +202,7 @@ class create_module extends external_api {
         self::require_can_add($course, $modname, $sectionnum);
 
         if (($externalurl !== null || $display !== null) && $modname !== 'url') {
-            \local_mcpconnector\local\reject::because('error_urlonlyparams', $modname);
+            reject::because('error_urlonlyparams', $modname);
         }
         if ($modname === 'url') {
             // A url resource without a destination is useless — require it.
@@ -210,7 +211,7 @@ class create_module extends external_api {
                 $externalurl === '' || !preg_match('~^https?://~i', $externalurl)
                     || clean_param($externalurl, PARAM_URL) !== $externalurl
             ) {
-                \local_mcpconnector\local\reject::because('error_externalurlinvalid');
+                reject::because('error_externalurlinvalid');
             }
         }
 
@@ -252,12 +253,12 @@ class create_module extends external_api {
 
         $module = $DB->get_record('modules', ['name' => $modname], 'id, visible');
         if (!$module) {
-            \local_mcpconnector\local\reject::because('error_unknownmodule', $modname);
+            reject::because('error_unknownmodule', $modname);
         }
         // Disabled site-wide: modules.visible is what "Manage activities"
         // (plugininfo\mod::enable_plugin) toggles, on every supported release.
         if (empty($module->visible)) {
-            \local_mcpconnector\local\reject::because('error_moduledisabled', $modname);
+            reject::because('error_moduledisabled', $modname);
         }
         if (!course_allowed_module($course, $modname)) {
             // No mod/X:addinstance in this course: the standard capability error.
@@ -270,7 +271,7 @@ class create_module extends external_api {
         $maxsections = (int) (get_config('moodlecourse', 'maxsections') ?: 52);
         $exists = $DB->record_exists('course_sections', ['course' => $course->id, 'section' => $sectionnum]);
         if ($sectionnum < 0 || ($sectionnum > $maxsections && !$exists)) {
-            \local_mcpconnector\local\reject::because(
+            reject::because(
                 'error_sectionnumoutofrange',
                 (object) ['sectionnum' => $sectionnum, 'max' => $maxsections]
             );

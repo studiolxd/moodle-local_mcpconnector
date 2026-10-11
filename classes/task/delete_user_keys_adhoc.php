@@ -25,6 +25,9 @@
 namespace local_mcpconnector\task;
 
 use core\task\adhoc_task;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\tokens;
 
 /**
  * Ad-hoc task that revokes a user's MCP keys on the panel and clears local tokens.
@@ -36,27 +39,23 @@ final class delete_user_keys_adhoc extends adhoc_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         $data = $this->get_custom_data();
         $userid = isset($data->userid) ? (int) $data->userid : 0;
         if (!$userid) {
             return;
         }
 
-        if (!local_mcpconnector_license_is_valid()) {
+        if (!license::is_valid()) {
             // The panel cannot be reached without a validated license, and no
             // retry changes that. Drop the local tokens now; the scheduled sync
             // revokes the keys of deleted users once the license is back.
-            local_mcpconnector_revoke_service_tokens($userid);
+            tokens::revoke_all($userid);
             mtrace('local_mcpconnector: license not validated, panel keys of user ' . $userid
                 . ' will be revoked by the next sync.');
             return;
         }
 
-        $res = local_mcpconnector_delete_user_keys($userid);
+        $res = keys::delete_for_user($userid);
         if (!$res['ok']) {
             // Throw so Moodle retries with backoff; panel revoke is terminal/idempotent.
             throw new \moodle_exception('taskfailed', 'local_mcpconnector', '', (string) ($res['error'] ?? 'unknown'));

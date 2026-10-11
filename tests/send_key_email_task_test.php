@@ -16,6 +16,7 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\key_email;
 /**
  * Tests for the background delivery of a freshly minted MCP key.
  *
@@ -28,10 +29,10 @@ namespace local_mcpconnector;
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\task\send_key_email
- * @covers     \local_mcpconnector_queue_key_email
+ * @covers     \local_mcpconnector\local\key_email::queue
  */
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\task\send_key_email::class)]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_queue_key_email')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\key_email::class)]
 final class send_key_email_task_test extends \advanced_testcase {
     /** @var string A key value shaped like the panel's. */
     private const KEY = 'mcpk_0123456789abcdef0123456789abcdef';
@@ -43,8 +44,7 @@ final class send_key_email_task_test extends \advanced_testcase {
      * @return string The panel key id of the row.
      */
     private function seed_key(\stdClass $user): string {
-        global $CFG, $DB;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
 
         set_config('email_subject', get_string('email_subject_default', 'local_mcpconnector'), 'local_mcpconnector');
         set_config('email_body', get_string('email_body_default', 'local_mcpconnector'), 'local_mcpconnector');
@@ -89,7 +89,7 @@ final class send_key_email_task_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $panelkeyid = $this->seed_key($user);
 
-        $this->assertTrue(local_mcpconnector_queue_key_email($user, self::KEY, 'https://mcp.example.com', $panelkeyid));
+        $this->assertTrue(key_email::queue($user, self::KEY, 'https://mcp.example.com', $panelkeyid));
 
         $records = $DB->get_records('task_adhoc', ['classname' => '\local_mcpconnector\task\send_key_email']);
         $this->assertCount(1, $records);
@@ -106,7 +106,7 @@ final class send_key_email_task_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $panelkeyid = $this->seed_key($user);
 
-        local_mcpconnector_queue_key_email($user, self::KEY, 'https://mcp.example.com', $panelkeyid);
+        key_email::queue($user, self::KEY, 'https://mcp.example.com', $panelkeyid);
 
         $sink = $this->redirectEmails();
         $this->assertSame(1, $this->run_queued_tasks());
@@ -127,7 +127,7 @@ final class send_key_email_task_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $panelkeyid = $this->seed_key($user);
 
-        local_mcpconnector_queue_key_email($user, self::KEY, 'https://mcp.example.com', $panelkeyid);
+        key_email::queue($user, self::KEY, 'https://mcp.example.com', $panelkeyid);
         // Flagged directly rather than through delete_user(), which would fire
         // the plugin's own observers — a different story, tested elsewhere.
         $DB->set_field('user', 'deleted', 1, ['id' => $user->id]);
@@ -147,7 +147,7 @@ final class send_key_email_task_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $panelkeyid = $this->seed_key($user);
 
-        local_mcpconnector_queue_key_email($user, self::KEY, 'https://mcp.example.com', $panelkeyid);
+        key_email::queue($user, self::KEY, 'https://mcp.example.com', $panelkeyid);
 
         // A user Moodle cannot mail: the task must fail loudly so Moodle
         // retries — it holds the only copy of the key value there will be.

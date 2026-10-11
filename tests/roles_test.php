@@ -16,6 +16,8 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\roles;
+use local_mcpconnector\local\services;
 /**
  * Unit tests for the pure role-mapping helpers.
  *
@@ -28,9 +30,9 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_role_from_service
+ * @covers     \local_mcpconnector\local\services::role_of
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_role_from_service')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 final class roles_test extends \advanced_testcase {
     /** @var string[] The six roles the panel's enum accepts. */
     private const ROLES = ['admin', 'manager', 'editingteacher', 'teacher', 'student', 'user'];
@@ -39,13 +41,11 @@ final class roles_test extends \advanced_testcase {
      * service_for_role() then role_from_service() must return the original role.
      */
     public function test_service_role_round_trip(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         foreach (self::ROLES as $role) {
-            $shortname = local_mcpconnector_service_for_role($role);
+            $shortname = services::for_role($role);
             $this->assertSame(
                 $role,
-                local_mcpconnector_role_from_service($shortname),
+                services::role_of($shortname),
                 "round-trip failed for role '$role' (service '$shortname')"
             );
         }
@@ -56,10 +56,8 @@ final class roles_test extends \advanced_testcase {
      * an off-by-N prefix strip would leak "or_admin"-style garbage.
      */
     public function test_role_from_service_yields_valid_roles(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         foreach (self::ROLES as $role) {
-            $extracted = local_mcpconnector_role_from_service('mcpconnector_' . $role);
+            $extracted = services::role_of('mcpconnector_' . $role);
             $this->assertContains($extracted, self::ROLES);
         }
     }
@@ -68,19 +66,15 @@ final class roles_test extends \advanced_testcase {
      * A non-plugin shortname is returned unchanged.
      */
     public function test_role_from_service_passthrough(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        $this->assertSame('other_thing', local_mcpconnector_role_from_service('other_thing'));
+        $this->assertSame('other_thing', services::role_of('other_thing'));
     }
 
     /**
      * Primary role follows the documented priority order.
      */
     public function test_primary_role_priority(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-        $this->assertSame('admin', local_mcpconnector_primary_role_for_roles(['student', 'admin', 'teacher']));
-        $this->assertSame('teacher', local_mcpconnector_primary_role_for_roles(['student', 'teacher']));
-        $this->assertSame('user', local_mcpconnector_primary_role_for_roles([]));
+        $this->assertSame('admin', roles::primary(['student', 'admin', 'teacher']));
+        $this->assertSame('teacher', roles::primary(['student', 'teacher']));
+        $this->assertSame('user', roles::primary([]));
     }
 }

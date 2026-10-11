@@ -20,6 +20,8 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
+use local_mcpconnector\local\url_file;
 
 /**
  * Upload a file (typically .h5p) into the content bank from an HTTPS URL —
@@ -90,7 +92,7 @@ final class add_to_content_bank extends external_api {
         // restrict which contexts have a content bank (method guarded, as the
         // plugin supports releases back to 4.2).
         if (method_exists($cb, 'is_context_allowed') && !$cb->is_context_allowed($context)) {
-            \local_mcpconnector\local\reject::because('error_contentbankcontext');
+            reject::because('error_contentbankcontext');
         }
 
         // The extension decides the content type. Resolve it BEFORE the
@@ -107,13 +109,13 @@ final class add_to_content_bank extends external_api {
         // Only types the user can upload here (contenttype::can_upload, i.e.
         // the per-type capability) are returned.
         if ($extension === '' || $cb->get_extension_supporter($extension, $context) === null) {
-            \local_mcpconnector\local\reject::because('error_contentbankunsupported', (object) [
+            reject::because('error_contentbankunsupported', (object) [
                 'filename' => $filename,
                 'supported' => $cb->get_supported_extensions_as_string($context) ?: '-',
             ]);
         }
 
-        $draftitemid = \local_mcpconnector\local\url_file::fetch_to_draft($fileurl, $filename, 'content.h5p');
+        $draftitemid = url_file::fetch_to_draft($fileurl, $filename, 'content.h5p');
         $usercontext = \context_user::instance($USER->id);
         $files = get_file_storage()->get_area_files(
             $usercontext->id,
@@ -125,12 +127,12 @@ final class add_to_content_bank extends external_api {
         );
         $file = reset($files);
         if (!$file) {
-            \local_mcpconnector\local\reject::because('error_downloadnofile');
+            reject::because('error_downloadnofile');
         }
 
         $content = $cb->create_content_from_file($context, (int) $USER->id, $file);
         if (!$content) {
-            \local_mcpconnector\local\reject::because('error_contentbankrejected');
+            reject::because('error_contentbankrejected');
         }
 
         return [

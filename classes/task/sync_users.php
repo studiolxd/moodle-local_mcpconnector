@@ -25,6 +25,10 @@
 namespace local_mcpconnector\task;
 
 use core\task\scheduled_task;
+use local_mcpconnector\local\jobs;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\panel;
+use local_mcpconnector\local\sync;
 
 /**
  * Scheduled task to sync users and keys with the panel.
@@ -45,14 +49,10 @@ final class sync_users extends scheduled_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG, $DB;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         // Telemetry rides this task (opt-in, self-throttled to ~daily) and is
         // independent of auto-sync — send it before the auto-sync early-return.
         try {
-            $telemetry = local_mcpconnector_send_telemetry();
+            $telemetry = panel::send_telemetry();
             if ($telemetry['ok'] && empty($telemetry['skipped'])) {
                 mtrace('MCP Connector: telemetry sent.');
             }
@@ -62,18 +62,18 @@ final class sync_users extends scheduled_task {
 
         // Revoked rows are kept as an audit trail, but every rotation and
         // renewal adds one: without a limit the table only ever grows.
-        $purged = local_mcpconnector_purge_old_revoked_keys();
+        $purged = keys::purge_revoked();
         if ($purged > 0) {
             mtrace('MCP Connector: purged ' . $purged . ' revoked key record(s) older than a year.');
         }
-        $purged = \local_mcpconnector\local\jobs::purge_old();
+        $purged = jobs::purge_old();
         if ($purged > 0) {
             mtrace('MCP Connector: purged ' . $purged . ' finished background job(s).');
         }
 
         // Only provision to services whose per-service auto-sync flag is on. Passing the
         // enabled set down prevents mass-provisioning users to flag-off services.
-        $enabledservices = local_mcpconnector_get_auto_sync_enabled_services();
+        $enabledservices = sync::auto_sync_services();
         if (empty($enabledservices)) {
             return;
         }
@@ -81,7 +81,7 @@ final class sync_users extends scheduled_task {
         // A third of the 30-minute interval at most: a large site is covered
         // over several runs (the position is remembered) instead of one run
         // that overlaps the next.
-        $result = local_mcpconnector_sync_all_users(null, $enabledservices, 10 * MINSECS);
+        $result = sync::sync_all(null, $enabledservices, 10 * MINSECS);
         if (!$result['ok']) {
             mtrace('MCP Connector: sync skipped (invalid license).');
             return;

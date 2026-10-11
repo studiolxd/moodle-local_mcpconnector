@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Status and result of a background job started by backup_course or
@@ -56,7 +57,7 @@ final class get_job extends external_api {
         $job = $DB->get_record('local_mcpconnector_jobs', ['id' => $jobid]);
         // Someone else's job answers exactly like a missing one.
         if (!$job || (int) $job->userid !== (int) $USER->id) {
-            \local_mcpconnector\local\reject::because('error_jobnotfound', $jobid);
+            reject::because('error_jobnotfound', $jobid);
         }
 
         $result = json_decode((string) $job->result, true) ?: [];

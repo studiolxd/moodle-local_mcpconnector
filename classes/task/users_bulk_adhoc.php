@@ -17,6 +17,9 @@
 namespace local_mcpconnector\task;
 
 use core\task\adhoc_task;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
 
 /**
  * Applies a bulk change from the Users tab outside the request.
@@ -44,10 +47,6 @@ final class users_bulk_adhoc extends adhoc_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         $data = $this->get_custom_data();
         $operation = (string) ($data->operation ?? '');
         $service = (string) ($data->service ?? '');
@@ -57,7 +56,7 @@ final class users_bulk_adhoc extends adhoc_task {
             return;
         }
         if ($operation === 'add') {
-            $valid = array_column(local_mcpconnector_get_service_definitions(), 'shortname');
+            $valid = array_column(services::definitions(), 'shortname');
             if (!in_array($service, $valid, true)) {
                 return;
             }
@@ -68,8 +67,8 @@ final class users_bulk_adhoc extends adhoc_task {
         foreach ($userids as $userid) {
             try {
                 $result = $operation === 'add'
-                    ? local_mcpconnector_assign_user_to_service($userid, $service)
-                    : local_mcpconnector_recalculate_user_key($userid);
+                    ? sync::assign_user($userid, $service)
+                    : keys::recalculate($userid);
             } catch (\Throwable $e) {
                 $result = ['ok' => false, 'error' => $e->getMessage()];
             }

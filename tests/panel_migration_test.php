@@ -16,6 +16,9 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\panel;
 /**
  * Tests for the panel-change detection that drives the key migration notice.
  *
@@ -29,19 +32,15 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_panel_fingerprint
- * @covers     \local_mcpconnector_note_panel_fingerprint
- * @covers     \local_mcpconnector_count_foreign_keys
- * @covers     \local_mcpconnector_get_foreign_key_userids
- * @covers     \local_mcpconnector_key_is_foreign
- * @covers     \local_mcpconnector_regenerate_keys_for_users
+ * @covers     \local_mcpconnector\local\license::fingerprint
+ * @covers     \local_mcpconnector\local\license::note_fingerprint
+ * @covers     \local_mcpconnector\local\license::count_foreign_keys
+ * @covers     \local_mcpconnector\local\license::foreign_key_userids
+ * @covers     \local_mcpconnector\local\license::key_is_foreign
+ * @covers     \local_mcpconnector\local\keys::regenerate_many
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_panel_fingerprint')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_note_panel_fingerprint')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_count_foreign_keys')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_get_foreign_key_userids')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_key_is_foreign')]
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_regenerate_keys_for_users')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 final class panel_migration_test extends \advanced_testcase {
     /**
      * Points the plugin at a panel and marks the license validated.
@@ -51,14 +50,11 @@ final class panel_migration_test extends \advanced_testcase {
      * @return string The resulting panel fingerprint.
      */
     private function pair_with_panel(string $panelurl, string $license = 'lic-1'): string {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
         set_config('panel_url', $panelurl, 'local_mcpconnector');
         set_config('license_key', $license, 'local_mcpconnector');
         set_config('license_status', 'ok', 'local_mcpconnector');
 
-        return local_mcpconnector_panel_fingerprint();
+        return license::fingerprint();
     }
 
     /**
@@ -101,7 +97,7 @@ final class panel_migration_test extends \advanced_testcase {
 
         // Unconfigured means unknown, never a bogus digest.
         set_config('license_key', '', 'local_mcpconnector');
-        $this->assertSame('', local_mcpconnector_panel_fingerprint());
+        $this->assertSame('', license::fingerprint());
     }
 
     public function test_fingerprint_without_a_configured_panel_url_uses_the_default_panel(): void {
@@ -114,17 +110,17 @@ final class panel_migration_test extends \advanced_testcase {
         $old = $this->pair_with_panel('');
         $this->assertSame(64, strlen($old));
         $this->assertSame(
-            local_mcpconnector_panel_fingerprint(local_mcpconnector_api_base_url()),
+            license::fingerprint(panel::base_url()),
             $old
         );
 
-        local_mcpconnector_note_panel_fingerprint();
+        license::note_fingerprint();
         $this->add_key((int) $user->id, $old);
 
         // Re-pairing with another license on that default panel is a change.
         $this->pair_with_panel('', 'lic-2');
-        $this->assertTrue(local_mcpconnector_note_panel_fingerprint());
-        $this->assertSame(1, local_mcpconnector_count_foreign_keys());
+        $this->assertTrue(license::note_fingerprint());
+        $this->assertSame(1, license::count_foreign_keys());
     }
 
     public function test_panel_change_is_flagged_when_keys_are_live(): void {
@@ -133,15 +129,15 @@ final class panel_migration_test extends \advanced_testcase {
 
         $old = $this->pair_with_panel('https://panel-a.example.com');
         // First validation ever: nothing to compare against, nothing to flag.
-        $this->assertFalse(local_mcpconnector_note_panel_fingerprint());
+        $this->assertFalse(license::note_fingerprint());
         $this->add_key((int) $user->id, $old);
 
         $this->pair_with_panel('https://panel-b.example.com');
-        $this->assertTrue(local_mcpconnector_note_panel_fingerprint());
+        $this->assertTrue(license::note_fingerprint());
         $this->assertNotEmpty(get_config('local_mcpconnector', 'panel_changed_at'));
 
         // Re-validating against the same panel is not another change.
-        $this->assertFalse(local_mcpconnector_note_panel_fingerprint());
+        $this->assertFalse(license::note_fingerprint());
     }
 
     public function test_panel_change_without_live_keys_is_not_flagged(): void {
@@ -149,12 +145,12 @@ final class panel_migration_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
 
         $old = $this->pair_with_panel('https://panel-a.example.com');
-        local_mcpconnector_note_panel_fingerprint();
+        license::note_fingerprint();
         // A revoked key is dead on every panel: nothing to migrate.
         $this->add_key((int) $user->id, $old, 'revoked');
 
         $this->pair_with_panel('https://panel-b.example.com');
-        $this->assertFalse(local_mcpconnector_note_panel_fingerprint());
+        $this->assertFalse(license::note_fingerprint());
         $this->assertEmpty(get_config('local_mcpconnector', 'panel_changed_at'));
     }
 
@@ -175,13 +171,13 @@ final class panel_migration_test extends \advanced_testcase {
         $legacyid = $this->add_key((int) $olduser->id, $new, 'suspended');
         $DB->set_field('local_mcpconnector_keys', 'panelfingerprint', null, ['id' => $legacyid]);
 
-        $this->assertSame(2, local_mcpconnector_count_foreign_keys());
-        $this->assertSame([(int) $olduser->id], local_mcpconnector_get_foreign_key_userids());
+        $this->assertSame(2, license::count_foreign_keys());
+        $this->assertSame([(int) $olduser->id], license::foreign_key_userids());
 
         $foreign = $DB->get_record('local_mcpconnector_keys', ['id' => $legacyid]);
-        $this->assertTrue(local_mcpconnector_key_is_foreign($foreign));
+        $this->assertTrue(license::key_is_foreign($foreign));
         $current = $DB->get_record('local_mcpconnector_keys', ['userid' => $newuser->id]);
-        $this->assertFalse(local_mcpconnector_key_is_foreign($current));
+        $this->assertFalse(license::key_is_foreign($current));
     }
 
     public function test_bulk_regeneration_survives_per_user_failures(): void {
@@ -193,16 +189,16 @@ final class panel_migration_test extends \advanced_testcase {
         $old = $this->pair_with_panel('https://panel-a.example.com');
         // Validated against panel A first: without that the move below is a
         // first pairing, not a change, and nothing would be flagged.
-        local_mcpconnector_note_panel_fingerprint();
+        license::note_fingerprint();
         $this->add_key((int) $first->id, $old);
         $this->add_key((int) $second->id, $old);
         $this->pair_with_panel('https://panel-b.example.com');
-        $this->assertTrue(local_mcpconnector_note_panel_fingerprint());
+        $this->assertTrue(license::note_fingerprint());
 
         // No panel secret is configured, so every panel call fails: the point
         // is that the loop reports both failures instead of dying on the first.
-        $summary = local_mcpconnector_regenerate_keys_for_users(
-            local_mcpconnector_get_foreign_key_userids()
+        $summary = keys::regenerate_many(
+            license::foreign_key_userids()
         );
 
         $this->assertSame(0, $summary['done']);
@@ -221,7 +217,7 @@ final class panel_migration_test extends \advanced_testcase {
         set_config('panel_changed_at', time(), 'local_mcpconnector');
 
         // Nothing left to migrate: the flag is housekeeping, not a monument.
-        local_mcpconnector_regenerate_keys_for_users([]);
+        keys::regenerate_many([]);
 
         $this->assertEmpty(get_config('local_mcpconnector', 'panel_changed_at'));
     }
@@ -230,7 +226,7 @@ final class panel_migration_test extends \advanced_testcase {
         $this->resetAfterTest();
         $this->pair_with_panel('https://panel-a.example.com');
 
-        $result = local_mcpconnector_regenerate_user_key(-1);
+        $result = keys::regenerate(-1);
 
         $this->assertFalse($result['ok']);
         $this->assertSame('invalid_user', $result['error']);

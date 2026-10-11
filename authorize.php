@@ -39,8 +39,12 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\oauth;
+use local_mcpconnector\local\panel;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\tokens;
+
 require(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 
 // Authenticate: native login or the site's SSO, whichever this Moodle uses.
 require_login(0, false);
@@ -61,15 +65,15 @@ if (isguestuser()) {
 }
 
 // Verify the panel-signed state (authenticity + not expired).
-$panelsecret = local_mcpconnector_get_panel_secret();
-if ($panelsecret === '' || !local_mcpconnector_verify_oauth_state($state, $panelsecret)) {
+$panelsecret = panel::secret();
+if ($panelsecret === '' || !oauth::verify_state($state, $panelsecret)) {
     throw new moodle_exception('authorize_error_invalid_state', 'local_mcpconnector');
 }
 
 $userid = (int) $USER->id;
 // Works out the service only; the auto-sync, if it applies, waits for consent.
-[$shortname, $roles] = local_mcpconnector_oauth_service_for_user($userid, false);
-$idmap = local_mcpconnector_get_service_id_map();
+[$shortname, $roles] = oauth::service_for_user($userid, false);
+$idmap = services::id_map();
 $serviceid = isset($idmap[$shortname]) ? (int) $idmap[$shortname] : 0;
 if ($serviceid <= 0) {
     throw new moodle_exception('authorize_error_no_service', 'local_mcpconnector');
@@ -90,7 +94,7 @@ if (!$confirm) {
     echo $OUTPUT->heading(get_string('authorize_heading', 'local_mcpconnector'), 2);
     echo html_writer::tag('p', get_string('authorize_intro', 'local_mcpconnector', (object) [
         'name' => s(fullname($USER)),
-        'role' => s(local_mcpconnector_get_service_display_name($shortname)),
+        'role' => s(services::display_name($shortname)),
         'site' => format_string($SITE->fullname, true, ['context' => $context]),
     ]));
     echo html_writer::tag('p', get_string('authorize_scope', 'local_mcpconnector'));
@@ -118,20 +122,20 @@ if (!$confirm) {
 require_sesskey();
 
 // Consent given: now apply the auto-sync, if that is how this user gets access.
-[$shortname, $roles] = local_mcpconnector_oauth_service_for_user($userid);
+[$shortname, $roles] = oauth::service_for_user($userid);
 $serviceid = (int) ($idmap[$shortname] ?? 0);
 if ($serviceid <= 0) {
     throw new moodle_exception('authorize_error_no_service', 'local_mcpconnector');
 }
 
 // Reuse the user's token for that service (the one behind their key), or mint it.
-$token = local_mcpconnector_get_user_service_token($userid, $serviceid);
+$token = tokens::get($userid, $serviceid);
 if (!$token) {
-    $token = local_mcpconnector_rotate_user_token($userid, $serviceid, 0);
+    $token = tokens::rotate($userid, $serviceid, 0);
 }
 
 // Deliver server-to-server; the panel returns the one-time browser callback.
-$result = local_mcpconnector_oauth_deliver_token($state, $userid, $token, $roles, 0);
+$result = oauth::deliver_token($state, $userid, $token, $roles, 0);
 if (empty($result['ok']) || empty($result['data']['callbackUrl'])) {
     throw new moodle_exception('authorize_error_delivery', 'local_mcpconnector');
 }

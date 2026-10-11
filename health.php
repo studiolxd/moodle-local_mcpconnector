@@ -23,15 +23,17 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\admin_ui;
+use local_mcpconnector\local\panel;
+
 require(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 
 admin_externalpage_setup('local_mcpconnector_health');
 
 $action = optional_param('action', '', PARAM_ALPHA);
 if ($action === 'sendtelemetry' && confirm_sesskey()) {
-    $result = local_mcpconnector_send_telemetry(true);
+    $result = panel::send_telemetry(true);
     redirect(
         $PAGE->url,
         $result['ok']
@@ -45,7 +47,7 @@ if ($action === 'sendtelemetry' && confirm_sesskey()) {
 }
 
 echo $OUTPUT->header();
-local_mcpconnector_print_tabs('health');
+admin_ui::print_tabs('health');
 echo $OUTPUT->heading(get_string('health_heading', 'local_mcpconnector'));
 
 $stryes = get_string('yes');
@@ -69,7 +71,7 @@ $rows[] = [
     get_string('health_panel_checked', 'local_mcpconnector'),
     $checkedat ? userdate($checkedat) : $strnever,
 ];
-$rows[] = [get_string('panel_url', 'local_mcpconnector'), s(local_mcpconnector_api_base_url())];
+$rows[] = [get_string('panel_url', 'local_mcpconnector'), s(panel::base_url())];
 
 // Keys by status (local metadata table).
 global $DB;

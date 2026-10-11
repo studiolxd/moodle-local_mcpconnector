@@ -21,6 +21,7 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Set a course's completion criteria: complete N activities (all tracked ones
@@ -131,7 +132,7 @@ final class set_course_completion extends external_api {
 
         $aggmap = ['all' => COMPLETION_AGGREGATION_ALL, 'any' => COMPLETION_AGGREGATION_ANY];
         if (!isset($aggmap[$overallaggregation]) || !isset($aggmap[$activityaggregation])) {
-            \local_mcpconnector\local\reject::because('error_completionaggregation');
+            reject::because('error_completionaggregation');
         }
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
@@ -141,7 +142,7 @@ final class set_course_completion extends external_api {
         require_capability('moodle/course:update', $coursecontext);
 
         if (empty($CFG->enablecompletion)) {
-            \local_mcpconnector\local\reject::because('error_sitecompletiondisabled');
+            reject::because('error_sitecompletiondisabled');
         }
 
         // Resolve the activity set: explicit cmids, or every tracked activity.
@@ -157,18 +158,18 @@ final class set_course_completion extends external_api {
             foreach ($cmids as $cmid) {
                 $cm = $DB->get_record('course_modules', ['id' => $cmid], '*', MUST_EXIST);
                 if ((int) $cm->course !== (int) $course->id) {
-                    \local_mcpconnector\local\reject::because(
+                    reject::because(
                         'error_cmnotincourse',
                         (object) ['cmid' => $cmid, 'courseid' => $course->id]
                     );
                 }
                 if ((int) $cm->completion === COMPLETION_TRACKING_NONE) {
-                    \local_mcpconnector\local\reject::because('error_cmnocompletion', $cmid);
+                    reject::because('error_cmnocompletion', $cmid);
                 }
             }
         }
         if ($cmids === [] && $gradepass === null) {
-            \local_mcpconnector\local\reject::because('error_completionnothingtorequire');
+            reject::because('error_completionnothingtorequire');
         }
 
         // Locked criteria (learners already have course-completion data): the
@@ -176,7 +177,7 @@ final class set_course_completion extends external_api {
         // which deletes that data (course/completion.php, settingsunlock).
         $completion = new \completion_info($course);
         if ($completion->is_course_locked() && !$unlock) {
-            \local_mcpconnector\local\reject::because('error_completionlocked', $course->id);
+            reject::because('error_completionlocked', $course->id);
         }
 
         $transaction = $DB->start_delegated_transaction();

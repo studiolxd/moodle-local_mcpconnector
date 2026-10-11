@@ -20,6 +20,9 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\jobs;
+use local_mcpconnector\local\reject;
+use local_mcpconnector\local\url_file;
 
 /**
  * Restore a .mbz (fetched from an HTTPS URL — the transfer bucket fileUrl or
@@ -114,7 +117,7 @@ final class restore_course extends external_api {
         self::require_free_shortname($shortname);
 
         if ($async) {
-            $jobid = \local_mcpconnector\local\jobs::queue('restore', [
+            $jobid = jobs::queue('restore', [
                 'fileurl' => $fileurl,
                 'categoryid' => (int) $category->id,
                 'fullname' => $fullname,
@@ -162,7 +165,7 @@ final class restore_course extends external_api {
 
         self::require_restore_rights($categoryid);
 
-        $mbzpath = \local_mcpconnector\local\url_file::fetch_to_temp($fileurl);
+        $mbzpath = url_file::fetch_to_temp($fileurl);
         try {
             $courseid = self::restore_mbz($mbzpath, $categoryid, $fullname, $shortname);
         } finally {
@@ -241,10 +244,10 @@ final class restore_course extends external_api {
 
         $packer = get_file_packer('application/vnd.moodle.backup');
         if (!$packer->extract_to_pathname($mbzpath, $tempdir)) {
-            \local_mcpconnector\local\reject::because('error_notmbz');
+            reject::because('error_notmbz');
         }
         if (!file_exists($tempdir . '/moodle_backup.xml')) {
-            \local_mcpconnector\local\reject::because('error_notcoursebackup');
+            reject::because('error_notcoursebackup');
         }
 
         // Names: use the backup's own when not overridden, deduplicating the
@@ -273,7 +276,7 @@ final class restore_course extends external_api {
                 if (!$rc->execute_precheck()) {
                     $results = $rc->get_precheck_results();
                     $errors = implode('; ', array_map('strval', $results['errors'] ?? ['precheck failed']));
-                    \local_mcpconnector\local\reject::because('error_restoreprecheck', $errors);
+                    reject::because('error_restoreprecheck', $errors);
                 }
                 $rc->execute_plan();
             } finally {
@@ -321,7 +324,7 @@ final class restore_course extends external_api {
         global $DB;
 
         if ($shortname !== '' && $DB->record_exists('course', ['shortname' => $shortname])) {
-            \local_mcpconnector\local\reject::because('error_shortnametaken', $shortname);
+            reject::because('error_shortnametaken', $shortname);
         }
     }
 

@@ -21,6 +21,8 @@ use core_external\external_function_parameters;
 use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\compat;
+use local_mcpconnector\local\reject;
 
 /**
  * Delete questions — by explicit ids or by category (optionally with its
@@ -115,10 +117,10 @@ final class purge_questions extends external_api {
         ]);
 
         if (($categoryid === null) === ($questionids === [])) {
-            \local_mcpconnector\local\reject::because('error_purgeonetarget');
+            reject::because('error_purgeonetarget');
         }
         if ($limit < 0) {
-            \local_mcpconnector\local\reject::because('error_limitnegative');
+            reject::because('error_limitnegative');
         }
         // Each question deletion cascades through files, tags, versions and
         // attempts: a large bank can outlast the request. A limit lets the
@@ -209,7 +211,7 @@ final class purge_questions extends external_api {
         }
 
         if ($deletecategories && $remaining === 0) {
-            \local_mcpconnector\local\compat::require_category_manager(
+            compat::require_category_manager(
                 'local_mcpconnector_purge_questions (deletecategories)'
             );
             require_capability(

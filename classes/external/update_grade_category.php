@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Update a grade category: rename, aggregation, empty-grade handling, and its
@@ -132,7 +133,7 @@ final class update_grade_category extends external_api {
 
         $category = \grade_category::fetch(['id' => $categoryid, 'courseid' => $course->id]);
         if (!$category) {
-            \local_mcpconnector\local\reject::because(
+            reject::because(
                 'error_gradecategorynotincourse',
                 (object) ['id' => $categoryid, 'courseid' => $course->id]
             );
@@ -141,7 +142,7 @@ final class update_grade_category extends external_api {
         // Validate everything BEFORE the first write, so a rejected call
         // leaves the category untouched.
         if ($aggregation !== null && !in_array($aggregation, self::AGGREGATIONS, true)) {
-            \local_mcpconnector\local\reject::because(
+            reject::because(
                 'error_aggregationinvalid',
                 (object) ['value' => $aggregation, 'allowed' => implode(', ', self::AGGREGATIONS)]
             );

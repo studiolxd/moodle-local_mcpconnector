@@ -16,6 +16,9 @@
 
 namespace local_mcpconnector;
 
+use local_mcpconnector\local\oauth;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
 /**
  * Tests for who may connect through OAuth: only users the administrator gave
  * access, by hand or through the automatic sync of their role.
@@ -23,20 +26,18 @@ namespace local_mcpconnector;
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- * @covers     \local_mcpconnector_oauth_service_for_user
+ * @covers     \local_mcpconnector\local\oauth::service_for_user
  */
-#[\PHPUnit\Framework\Attributes\CoversFunction('local_mcpconnector_oauth_service_for_user')]
+#[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 final class oauth_access_test extends \advanced_testcase {
     /**
-     * Loads the library, seeds the services and validates a license.
+     * Seeds the services and validates a license.
      */
     private function setup_plugin(): void {
-        global $CFG;
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
         set_config('license_key', 'lic-test', 'local_mcpconnector');
         set_config('license_status', 'ok', 'local_mcpconnector');
         set_config('panel_secret', 'secret', 'local_mcpconnector');
-        local_mcpconnector_ensure_services();
+        services::ensure();
     }
 
     /**
@@ -47,7 +48,7 @@ final class oauth_access_test extends \advanced_testcase {
      */
     private function assert_refused(int $userid, string $errorcode): void {
         try {
-            local_mcpconnector_oauth_service_for_user($userid);
+            oauth::service_for_user($userid);
             $this->fail('OAuth access must be refused.');
         } catch (\moodle_exception $e) {
             $this->assertSame($errorcode, $e->errorcode);
@@ -67,12 +68,12 @@ final class oauth_access_test extends \advanced_testcase {
     public function test_a_user_assigned_by_the_administrator_connects_to_their_main_service(): void {
         $this->resetAfterTest();
         $this->setup_plugin();
-        $idmap = local_mcpconnector_get_service_id_map();
+        $idmap = services::id_map();
         $user = $this->getDataGenerator()->create_user();
-        local_mcpconnector_authorize_user_for_service((int) $user->id, $idmap['mcpconnector_student']);
-        local_mcpconnector_authorize_user_for_service((int) $user->id, $idmap['mcpconnector_editingteacher']);
+        services::authorize_user((int) $user->id, $idmap['mcpconnector_student']);
+        services::authorize_user((int) $user->id, $idmap['mcpconnector_editingteacher']);
 
-        [$service, $roles] = local_mcpconnector_oauth_service_for_user((int) $user->id);
+        [$service, $roles] = oauth::service_for_user((int) $user->id);
 
         $this->assertSame('mcpconnector_editingteacher', $service);
         $this->assertEqualsCanonicalizing(['editingteacher', 'student'], $roles);
@@ -90,7 +91,7 @@ final class oauth_access_test extends \advanced_testcase {
         $DB->delete_records('task_adhoc');
 
         // The consent page only works the answer out.
-        [$service] = local_mcpconnector_oauth_service_for_user((int) $user->id, false);
+        [$service] = oauth::service_for_user((int) $user->id, false);
         $this->assertSame('mcpconnector_student', $service);
         $this->assertFalse($DB->record_exists('external_services_users', ['userid' => $user->id]));
 
@@ -98,7 +99,7 @@ final class oauth_access_test extends \advanced_testcase {
         \curl::mock_response(json_encode(['id' => 'oauth-key', 'keyLast4' => 'abcd', 'mcpKey' => 'mcp_value']));
         set_config('auto_email', 1, 'local_mcpconnector');
         $sink = $this->redirectEmails();
-        [$service] = local_mcpconnector_oauth_service_for_user((int) $user->id);
+        [$service] = oauth::service_for_user((int) $user->id);
         $sink->close();
 
         $this->assertSame('mcpconnector_student', $service);
@@ -113,7 +114,7 @@ final class oauth_access_test extends \advanced_testcase {
         $course = $generator->create_course();
         $user = $generator->create_user();
         $generator->enrol_user($user->id, $course->id, 'student');
-        local_mcpconnector_set_user_optout((int) $user->id, null, true);
+        sync::set_optout((int) $user->id, null, true);
 
         $this->assert_refused((int) $user->id, 'authorize_error_not_assigned');
     }

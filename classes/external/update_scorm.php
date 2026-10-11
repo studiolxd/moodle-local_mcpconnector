@@ -20,6 +20,8 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
+use local_mcpconnector\local\scorm_package;
 
 /**
  * Replace a SCORM's package and/or its mod_scorm settings.
@@ -179,14 +181,14 @@ final class update_scorm extends external_api {
                 }
             }
             if (!$touchesany) {
-                \local_mcpconnector\local\reject::because('error_scormnothingtoupdate');
+                reject::because('error_scormnothingtoupdate');
             }
         }
 
         // Download + validate the replacement package BEFORE touching the
         // instance — a rejected download must leave the current SCORM intact.
         $draftitemid = $packageurl !== null
-            ? \local_mcpconnector\local\scorm_package::fetch_to_draft($packageurl)
+            ? scorm_package::fetch_to_draft($packageurl)
             : null;
 
         // Load exactly as the settings form would (same helper update_module

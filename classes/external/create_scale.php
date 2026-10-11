@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Create a grading scale in a course (e.g. "No Apto, Apto").
@@ -87,7 +88,7 @@ final class create_scale extends external_api {
 
         $items = array_map('trim', explode(',', $scale));
         if (count(array_filter($items, 'strlen')) < 2) {
-            \local_mcpconnector\local\reject::because('error_scaletooshort');
+            reject::because('error_scaletooshort');
         }
 
         // Idempotent: reuse an existing same-named scale in this course.

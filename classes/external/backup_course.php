@@ -20,6 +20,9 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\jobs;
+use local_mcpconnector\local\reject;
+use local_mcpconnector\local\url_file;
 
 /**
  * Back a course up to a .mbz and upload it to an HTTPS PUT URL (the panel's
@@ -72,7 +75,7 @@ final class backup_course extends external_api {
      * @return array
      */
     public static function execute(int $courseid, string $uploadurl, int $includeusers = 0, bool $async = false): array {
-        global $CFG, $DB, $USER;
+        global $CFG, $DB;
 
         require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
 
@@ -98,11 +101,11 @@ final class backup_course extends external_api {
         }
 
         if (stripos($uploadurl, 'https://') !== 0) {
-            \local_mcpconnector\local\reject::because('error_uploadurlhttps');
+            reject::because('error_uploadurlhttps');
         }
 
         if ($async) {
-            $jobid = \local_mcpconnector\local\jobs::queue('backup', [
+            $jobid = jobs::queue('backup', [
                 'courseid' => (int) $course->id,
                 'uploadurl' => $uploadurl,
                 'includeusers' => (bool) $includeusers,
@@ -134,7 +137,7 @@ final class backup_course extends external_api {
         try {
             $size = (int) filesize($mbzpath);
             // The transfer bucket is the delivery channel, not Moodle's disk.
-            \local_mcpconnector\local\url_file::put_from_path($uploadurl, $mbzpath);
+            url_file::put_from_path($uploadurl, $mbzpath);
             return ['success' => true, 'filename' => $filename, 'size' => $size];
         } finally {
             @unlink($mbzpath);
@@ -194,7 +197,7 @@ final class backup_course extends external_api {
             $results = $bc->get_results();
             $file = $results['backup_destination'] ?? null;
             if (!$file) {
-                \local_mcpconnector\local\reject::because('error_backupnofile');
+                reject::because('error_backupnofile');
             }
 
             $mbzpath = tempnam(make_temp_directory('mcpconnector'), 'mbz');

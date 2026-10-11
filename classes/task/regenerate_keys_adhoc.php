@@ -25,15 +25,17 @@
 namespace local_mcpconnector\task;
 
 use core\task\adhoc_task;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\license;
 
 /**
  * Regenerates (and re-emails) the keys still minted for a previous panel.
  *
  * Used when a site is re-paired with another panel and more users than
- * LOCAL_MCPCONNECTOR_REGENERATE_SYNC_MAX hold keys the new panel never minted:
+ * keys::REGENERATE_SYNC_MAX hold keys the new panel never minted:
  * two panel round trips plus an email per user is far too much for a request.
  *
- * Works in batches of LOCAL_MCPCONNECTOR_REGENERATE_BATCH users and queues the
+ * Works in batches of keys::REGENERATE_BATCH users and queues the
  * next batch while foreign keys remain. Each batch reads the CURRENT set of
  * foreign keys, so the work is idempotent: a regenerated user no longer holds a
  * foreign key and is never picked again, even if a worker dies mid-batch.
@@ -53,11 +55,7 @@ final class regenerate_keys_adhoc extends adhoc_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
-
-        if (!local_mcpconnector_license_is_valid()) {
+        if (!license::is_valid()) {
             // Nothing a retry can fix: the license only changes when an
             // administrator validates it again, and then they can re-run this.
             mtrace('local_mcpconnector: license not validated, key regeneration skipped.');
@@ -67,13 +65,13 @@ final class regenerate_keys_adhoc extends adhoc_task {
         $data = $this->get_custom_data();
         $failedbefore = isset($data->failed) && is_array($data->failed) ? array_map('intval', $data->failed) : [];
 
-        $pending = array_values(array_diff(local_mcpconnector_get_foreign_key_userids(), $failedbefore));
-        $batch = array_slice($pending, 0, LOCAL_MCPCONNECTOR_REGENERATE_BATCH);
+        $pending = array_values(array_diff(license::foreign_key_userids(), $failedbefore));
+        $batch = array_slice($pending, 0, keys::REGENERATE_BATCH);
         if (empty($batch)) {
             return;
         }
 
-        $summary = local_mcpconnector_regenerate_keys_for_users($batch);
+        $summary = keys::regenerate_many($batch);
 
         mtrace('local_mcpconnector: regenerated ' . $summary['done'] . ' key(s), '
             . $summary['failed'] . ' failed'
@@ -81,7 +79,7 @@ final class regenerate_keys_adhoc extends adhoc_task {
 
         // Users whose regeneration failed still hold a foreign key: remember
         // them so the next batch moves on instead of retrying them forever.
-        $stillforeign = array_intersect($batch, local_mcpconnector_get_foreign_key_userids());
+        $stillforeign = array_intersect($batch, license::foreign_key_userids());
         $failed = array_values(array_unique(array_merge($failedbefore, $stillforeign)));
 
         if (count($pending) > count($batch)) {

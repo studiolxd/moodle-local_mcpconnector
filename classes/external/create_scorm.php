@@ -20,6 +20,8 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
+use local_mcpconnector\local\scorm_package;
 
 /**
  * Create a SCORM activity downloading its package from an HTTPS URL.
@@ -241,7 +243,7 @@ final class create_scorm extends external_api {
         ];
         foreach ($checks as $key => $allowed) {
             if ($s[$key] !== null && !in_array($s[$key], $allowed, true)) {
-                \local_mcpconnector\local\reject::because('error_settingnotallowed', (object) [
+                reject::because('error_settingnotallowed', (object) [
                     'name' => $key,
                     'allowed' => implode(', ', $allowed),
                     'value' => $s[$key],
@@ -420,7 +422,7 @@ final class create_scorm extends external_api {
 
         // Download + SSRF guard + size cap + draft staging + the SCORM shape
         // check (zip must contain imsmanifest.xml) live in scorm_package.
-        $draftitemid = \local_mcpconnector\local\scorm_package::fetch_to_draft($packageurl);
+        $draftitemid = scorm_package::fetch_to_draft($packageurl);
 
         // Site defaults for mod_scorm — the same set the settings form
         // applies — overridden by any setting the caller passed.

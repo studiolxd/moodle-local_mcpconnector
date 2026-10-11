@@ -22,12 +22,18 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use local_mcpconnector\local\admin_ui;
+use local_mcpconnector\local\keys;
+use local_mcpconnector\local\license;
+use local_mcpconnector\local\panel;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
+
 require(__DIR__ . '/../../config.php');
-require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
 require_once($CFG->libdir . '/adminlib.php');
 require_once($CFG->dirroot . '/user/selector/lib.php');
 
-$definitions = local_mcpconnector_get_service_definitions();
+$definitions = services::definitions();
 $shortnames = array_column($definitions, 'shortname');
 $service = optional_param('service', $shortnames[0] ?? '', PARAM_ALPHANUMEXT);
 if (!in_array($service, $shortnames, true) && !empty($shortnames)) {
@@ -37,7 +43,7 @@ if (!in_array($service, $shortnames, true) && !empty($shortnames)) {
 admin_externalpage_setup('local_mcpconnector_users', '', ['service' => $service]);
 
 // Only once access is established: this creates services when they are missing.
-local_mcpconnector_ensure_services();
+services::ensure();
 
 // The admin service hands out tokens that can do anything on the site: managing
 // who holds one takes site configuration rights, not just the plugin capability.
@@ -50,7 +56,7 @@ if ($haschange && !$canmanageservice) {
     require_capability('moodle/site:config', context_system::instance());
 }
 
-$serviceid = local_mcpconnector_get_service_id($service);
+$serviceid = services::id($service);
 if (!$serviceid) {
     throw new moodle_exception('missingservice', 'local_mcpconnector');
 }
@@ -68,10 +74,10 @@ $selectoroptions = [
 $potentialselector = new \local_mcpconnector\selector\potential_users('addselect', $selectoroptions);
 $existingselector = new \local_mcpconnector\selector\existing_users('removeselect', $selectoroptions);
 
-$license = local_mcpconnector_get_license_key();
+$license = license::key();
 
 if (optional_param('add', false, PARAM_BOOL) && confirm_sesskey()) {
-    if ($license === '' || !local_mcpconnector_license_is_valid()) {
+    if ($license === '' || !license::is_valid()) {
         redirect(
             $PAGE->url,
             get_string('keys_missing_license', 'local_mcpconnector'),
@@ -83,7 +89,7 @@ if (optional_param('add', false, PARAM_BOOL) && confirm_sesskey()) {
 
     // One or two panel round trips and an email per user: past a handful that
     // is a job, not a request.
-    if (count($selected) > LOCAL_MCPCONNECTOR_BULK_SYNC_MAX) {
+    if (count($selected) > sync::BULK_MAX) {
         $task = new \local_mcpconnector\task\users_bulk_adhoc();
         $task->set_custom_data([
             'operation' => 'add',
@@ -107,7 +113,7 @@ if (optional_param('add', false, PARAM_BOOL) && confirm_sesskey()) {
     if ($selected) {
         foreach ($selected as $user) {
             try {
-                $result = local_mcpconnector_assign_user_to_service((int) $user->id, $service);
+                $result = sync::assign_user((int) $user->id, $service);
                 if ($result['ok']) {
                     $added++;
                     $queued = $queued || !empty($result['queued']);
@@ -141,7 +147,7 @@ if (optional_param('add', false, PARAM_BOOL) && confirm_sesskey()) {
             : get_string('users_add_failed_plural', 'local_mcpconnector', $failed);
         if (!empty($errorcodes)) {
             // Show one translated reason; keep raw panel codes to developer debugging only.
-            $parts[] = local_mcpconnector_panel_error_message((string) reset($errorcodes));
+            $parts[] = panel::error_message((string) reset($errorcodes));
             debugging('local_mcpconnector: assign errors: ' . implode(', ', array_unique($errorcodes)), DEBUG_DEVELOPER);
         }
         $type = \core\output\notification::NOTIFY_ERROR;
@@ -154,7 +160,7 @@ if (optional_param('remove', false, PARAM_BOOL) && confirm_sesskey()) {
     $removed = 0;
     $errorcodes = [];
 
-    if (count($selected) > LOCAL_MCPCONNECTOR_BULK_SYNC_MAX) {
+    if (count($selected) > sync::BULK_MAX) {
         // Taking the service away is local and immediate; reconciling each key
         // with the panel is what goes to the background.
         foreach ($selected as $user) {
@@ -162,7 +168,7 @@ if (optional_param('remove', false, PARAM_BOOL) && confirm_sesskey()) {
                 'externalserviceid' => $serviceid,
                 'userid' => $user->id,
             ]);
-            local_mcpconnector_set_user_optout((int) $user->id, $service, true);
+            sync::set_optout((int) $user->id, $service, true);
         }
         $task = new \local_mcpconnector\task\users_bulk_adhoc();
         $task->set_custom_data([
@@ -186,8 +192,8 @@ if (optional_param('remove', false, PARAM_BOOL) && confirm_sesskey()) {
                 'userid' => $user->id,
             ]);
             // Keep the removal in force against the automatic sync.
-            local_mcpconnector_set_user_optout((int) $user->id, $service, true);
-            $recalc = local_mcpconnector_recalculate_user_key((int) $user->id);
+            sync::set_optout((int) $user->id, $service, true);
+            $recalc = keys::recalculate((int) $user->id);
             // An ok=true result covers both a downgraded key and a clean deletion ('key_deleted').
             // A real failure (e.g. the panel revoke errored) must be surfaced, not swallowed.
             if (!empty($recalc['ok'])) {
@@ -205,7 +211,7 @@ if (optional_param('remove', false, PARAM_BOOL) && confirm_sesskey()) {
             : get_string('users_removed_plural', 'local_mcpconnector', $removed);
     }
     if (!empty($errorcodes)) {
-        $parts[] = local_mcpconnector_panel_error_message((string) reset($errorcodes));
+        $parts[] = panel::error_message((string) reset($errorcodes));
         debugging('local_mcpconnector: remove recalc errors: ' . implode(', ', array_unique($errorcodes)), DEBUG_DEVELOPER);
         $type = \core\output\notification::NOTIFY_ERROR;
     }
@@ -213,7 +219,7 @@ if (optional_param('remove', false, PARAM_BOOL) && confirm_sesskey()) {
 }
 
 if (optional_param('syncall', false, PARAM_BOOL) && confirm_sesskey()) {
-    if ($license === '' || !local_mcpconnector_license_is_valid()) {
+    if ($license === '' || !license::is_valid()) {
         redirect(
             $PAGE->url,
             get_string('keys_missing_license', 'local_mcpconnector'),
@@ -236,12 +242,12 @@ if (optional_param('syncall', false, PARAM_BOOL) && confirm_sesskey()) {
 
 echo $OUTPUT->header();
 
-local_mcpconnector_print_tabs('users');
+admin_ui::print_tabs('users');
 
 
 $options = [];
 foreach ($definitions as $definition) {
-    $options[$definition['shortname']] = local_mcpconnector_get_service_display_name($definition['shortname']);
+    $options[$definition['shortname']] = services::display_name($definition['shortname']);
 }
 
 $select = new single_select(new moodle_url('/local/mcpconnector/users.php'), 'service', $options, $service);

@@ -25,6 +25,8 @@
 namespace local_mcpconnector\task;
 
 use core\task\adhoc_task;
+use local_mcpconnector\local\services;
+use local_mcpconnector\local\sync;
 
 /**
  * Ad-hoc task that reconciles a single user's SLXD services and key.
@@ -36,9 +38,7 @@ final class sync_user_adhoc extends adhoc_task {
      * @return void
      */
     public function execute(): void {
-        global $CFG, $DB;
-
-        require_once($CFG->dirroot . '/local/mcpconnector/lib.php');
+        global $DB;
 
         $data = $this->get_custom_data();
         $userid = isset($data->userid) ? (int) $data->userid : 0;
@@ -57,7 +57,7 @@ final class sync_user_adhoc extends adhoc_task {
         }
 
         if ($servicefilter !== null) {
-            $valid = array_column(local_mcpconnector_get_service_definitions(), 'shortname');
+            $valid = array_column(services::definitions(), 'shortname');
             if (!in_array($servicefilter, $valid, true)) {
                 return;
             }
@@ -65,17 +65,17 @@ final class sync_user_adhoc extends adhoc_task {
 
         $removeonly = !empty($data->remove_only);
 
-        local_mcpconnector_ensure_services();
+        services::ensure();
 
         // On the unscoped (full-sync) automatic path, restrict provisioning to services
         // whose auto-sync flag is on — parity with the scheduled task. A scoped filter
         // (e.g. user_created) is already gated by the observer, so leave it unrestricted.
         $enabledservices = null;
         if ($servicefilter === null) {
-            $enabledservices = local_mcpconnector_get_auto_sync_enabled_services();
+            $enabledservices = sync::auto_sync_services();
         }
 
-        $res = local_mcpconnector_sync_user_auto($user, $servicefilter, $removeonly, $enabledservices);
+        $res = sync::sync_user($user, $servicefilter, $removeonly, $enabledservices);
         if (($res['error'] ?? '') === 'invalid_license') {
             // Not transient: retrying cannot validate the license.
             mtrace('local_mcpconnector: license not validated, sync of user ' . $userid . ' skipped.');

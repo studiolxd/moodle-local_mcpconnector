@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\reject;
 
 /**
  * Award a badge to a user. Fills a real core gap: badges have webservices to
@@ -69,36 +70,36 @@ final class issue_badge extends external_api {
         ]);
 
         if (empty($CFG->enablebadges)) {
-            \local_mcpconnector\local\reject::because('error_badgesdisabled');
+            reject::because('error_badgesdisabled');
         }
 
         $badge = new \core_badges\badge($badgeid);
         $context = $badge->get_context();
 
         if ($badge->type == BADGE_TYPE_COURSE && empty($CFG->badges_allowcoursebadges)) {
-            \local_mcpconnector\local\reject::because('error_coursebadgesdisabled');
+            reject::because('error_coursebadgesdisabled');
         }
 
         self::validate_context($context);
         require_capability('moodle/badges:awardbadge', $context);
 
         if (!$badge->is_active()) {
-            \local_mcpconnector\local\reject::because('error_badgenotactive', $badgeid);
+            reject::because('error_badgenotactive', $badgeid);
         }
 
         // Only badges with a "manual award by role" criterion can be awarded
         // by hand; anything else is earned by meeting its criteria.
         if (empty($badge->criteria[BADGE_CRITERIA_TYPE_MANUAL])) {
-            \local_mcpconnector\local\reject::because('error_badgenotmanual', $badgeid);
+            reject::because('error_badgenotmanual', $badgeid);
         }
         $issuerroleid = self::issuer_role($badge, $context);
 
         $user = $DB->get_record('user', ['id' => $userid, 'deleted' => 0], 'id', IGNORE_MISSING);
         if (!$user) {
-            \local_mcpconnector\local\reject::because('error_usernotfound', $userid);
+            reject::because('error_usernotfound', $userid);
         }
         if ($badge->type == BADGE_TYPE_COURSE && !is_enrolled($context, $userid)) {
-            \local_mcpconnector\local\reject::because(
+            reject::because(
                 'error_badgerecipientnotenrolled',
                 (object) ['userid' => $userid, 'courseid' => $badge->courseid]
             );
@@ -151,7 +152,7 @@ final class issue_badge extends external_api {
 
         $acceptedroles = array_keys($badge->criteria[BADGE_CRITERIA_TYPE_MANUAL]->params);
         if (!$acceptedroles) {
-            \local_mcpconnector\local\reject::because('error_badgenotmanual', $badge->id);
+            reject::because('error_badgenotmanual', $badge->id);
         }
         if (is_siteadmin($USER)) {
             return (int) reset($acceptedroles);
@@ -160,7 +161,7 @@ final class issue_badge extends external_api {
         $held = array_map(fn($ra) => (int) $ra->roleid, get_user_roles($context, $USER->id));
         $usable = array_values(array_intersect(array_map('intval', $acceptedroles), $held));
         if (!$usable) {
-            \local_mcpconnector\local\reject::because('error_badgeissuerrole', $badge->id);
+            reject::because('error_badgeissuerrole', $badge->id);
         }
         return $usable[0];
     }
