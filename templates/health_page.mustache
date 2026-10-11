@@ -1,0 +1,75 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_mcpconnector/health_page
+
+    The Health tab: panel status, keys, sync, versions and telemetry, each row
+    labelled by a row header.
+
+    Context variables required for this template:
+    * panelok - Whether the license validated.
+    * panelstatus - The panel status, in words.
+    * panelerror - The last validation error, '' for none.
+    * rows - The other rows: label, value (plain text).
+    * telemetryon - Whether telemetry is enabled (shows "send now").
+    * actionurl - Where the "send now" form posts.
+    * sesskey - The session key.
+
+    Example context (json):
+    {
+        "panelok": true,
+        "panelstatus": "Configured",
+        "panelerror": "",
+        "rows": [
+            {"label": "Panel URL", "value": "https://lmsmcp.slxd.app"},
+            {"label": "Last sync", "value": "Sunday, 11 October 2026, 4:00 PM"}
+        ],
+        "telemetryon": true,
+        "actionurl": "https://example.com/local/mcpconnector/health.php",
+        "sesskey": "abc123"
+    }
+}}
+<h2>{{#str}} health_heading, local_mcpconnector {{/str}}</h2>
+<table class="generaltable table">
+    <caption class="sr-only visually-hidden">{{#str}} health_heading, local_mcpconnector {{/str}}</caption>
+    <tbody>
+        <tr>
+            <th scope="row">{{#str}} health_panel_status, local_mcpconnector {{/str}}</th>
+            <td>
+                {{#panelok}}<span class="badge badge-success text-bg-success">{{panelstatus}}</span>{{/panelok}}
+                {{^panelok}}<span class="badge badge-danger text-bg-danger">{{panelstatus}}</span>{{/panelok}}
+                {{#panelerror}} — {{panelerror}}{{/panelerror}}
+            </td>
+        </tr>
+        {{#rows}}
+            <tr>
+                <th scope="row">{{label}}</th>
+                <td>{{value}}</td>
+            </tr>
+        {{/rows}}
+    </tbody>
+</table>
+{{#telemetryon}}
+    <form method="post" action="{{actionurl}}">
+        <input type="hidden" name="action" value="sendtelemetry">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <button type="submit" class="btn btn-secondary">{{#str}} health_telemetry_send, local_mcpconnector {{/str}}</button>
+    </form>
+{{/telemetryon}}
+{{^telemetryon}}
+    <p>{{#str}} health_telemetry_hint, local_mcpconnector {{/str}}</p>
+{{/telemetryon}}

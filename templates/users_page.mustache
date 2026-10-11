@@ -1,0 +1,66 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_mcpconnector/users_page
+
+    The Users tab: the service picker, then the two core user selectors with
+    the add, remove and "sync all" buttons between them.
+
+    Context variables required for this template:
+    * serviceselect - The service picker (HTML).
+    * existing - The selector of users holding the service (HTML).
+    * potential - The selector of users who could get it (HTML).
+    * actionurl - Where the form posts.
+    * sesskey - The session key.
+
+    Example context (json):
+    {
+        "serviceselect": "<select name=\"service\"></select>",
+        "existing": "<select id=\"removeselect\" name=\"removeselect[]\" multiple></select>",
+        "potential": "<select id=\"addselect\" name=\"addselect[]\" multiple></select>",
+        "actionurl": "https://example.com/local/mcpconnector/users.php?service=mcpconnector_teacher",
+        "sesskey": "abc123"
+    }
+}}
+{{{serviceselect}}}
+<div id="addadmisform">
+    <h2 class="main">{{#str}} users_manage, local_mcpconnector {{/str}}</h2>
+    <form id="assignform" method="post" action="{{actionurl}}">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <table class="table generaltable groupmanagementtable" role="presentation">
+            <tbody>
+                <tr>
+                    <td id="existingcell">
+                        <p><label for="removeselect">{{#str}} users_assigned, local_mcpconnector {{/str}}</label></p>
+                        {{{existing}}}
+                    </td>
+                    <td id="buttonscell">
+                        <div class="d-flex flex-column">
+                            <button type="submit" name="add" id="add" value="1" class="btn btn-secondary mb-2">{{#str}} users_add, local_mcpconnector {{/str}}</button>
+                            <button type="submit" name="remove" id="remove" value="1" class="btn btn-secondary mb-2">{{#str}} users_remove, local_mcpconnector {{/str}}</button>
+                            <button type="submit" name="syncall" id="syncall" value="1" class="btn btn-secondary">{{#str}} users_sync_all, local_mcpconnector {{/str}}</button>
+                        </div>
+                    </td>
+                    <td id="potentialcell">
+                        <p><label for="addselect">{{#str}} users_available, local_mcpconnector {{/str}}</label></p>
+                        {{{potential}}}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </form>
+</div>

@@ -22,7 +22,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use local_mcpconnector\local\admin_ui;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\panel;
@@ -240,86 +239,16 @@ if (optional_param('syncall', false, PARAM_BOOL) && confirm_sesskey()) {
     );
 }
 
-echo $OUTPUT->header();
-
-admin_ui::print_tabs('users');
-
-
 $options = [];
 foreach ($definitions as $definition) {
     $options[$definition['shortname']] = services::display_name($definition['shortname']);
 }
-
 $select = new single_select(new moodle_url('/local/mcpconnector/users.php'), 'service', $options, $service);
 $select->set_label(get_string('tab_services', 'local_mcpconnector'));
-echo $OUTPUT->render($select);
 
-echo html_writer::start_tag('div', [
-    'id' => 'addadmisform',
-]);
+$renderer = $PAGE->get_renderer('local_mcpconnector');
 
-echo $OUTPUT->heading(get_string('users_manage', 'local_mcpconnector'), 2, 'main');
-
-echo html_writer::start_tag('form', ['id' => 'assignform', 'method' => 'post', 'action' => $PAGE->url]);
-echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-
-echo html_writer::start_tag('table', [
-    'class' => 'table generaltable groupmanagementtable table-hover',
-    'summary' => '',
-]);
-echo html_writer::start_tag('tbody');
-echo html_writer::start_tag('tr');
-
-// Existing users cell.
-echo html_writer::start_tag('td', ['id' => 'existingcell']);
-echo html_writer::tag('p', html_writer::tag(
-    'label',
-    get_string('users_assigned', 'local_mcpconnector'),
-    ['for' => 'removeselect']
-));
-$existingselector->display();
-echo html_writer::end_tag('td');
-
-// Buttons cell.
-echo html_writer::start_tag('td', ['id' => 'buttonscell']);
-echo html_writer::start_tag('p', ['class' => 'arrow_button']);
-echo html_writer::empty_tag('input', [
-    'type' => 'submit',
-    'name' => 'add',
-    'id' => 'add',
-    'value' => get_string('users_add', 'local_mcpconnector'),
-    'class' => 'btn btn-secondary',
-]);
-echo html_writer::empty_tag('br');
-echo html_writer::empty_tag('input', [
-    'type' => 'submit',
-    'name' => 'remove',
-    'id' => 'remove',
-    'value' => get_string('users_remove', 'local_mcpconnector'),
-    'class' => 'btn btn-secondary',
-]);
-echo html_writer::empty_tag('br');
-echo html_writer::empty_tag('input', [
-    'type' => 'submit',
-    'name' => 'syncall',
-    'id' => 'syncall',
-    'value' => get_string('users_sync_all', 'local_mcpconnector'),
-    'class' => 'btn btn-secondary',
-]);
-echo html_writer::end_tag('p');
-echo html_writer::end_tag('td');
-
-// Potential users cell.
-echo html_writer::start_tag('td', ['id' => 'potentialcell']);
-echo html_writer::tag('p', html_writer::tag('label', get_string('users_available', 'local_mcpconnector'), ['for' => 'addselect']));
-$potentialselector->display();
-echo html_writer::end_tag('td');
-
-echo html_writer::end_tag('tr');
-echo html_writer::end_tag('tbody');
-echo html_writer::end_tag('table');
-
-echo html_writer::end_tag('form');
-echo html_writer::end_tag('div');
-
+echo $OUTPUT->header();
+echo $renderer->tabs('users');
+echo $renderer->render(new \local_mcpconnector\output\users_page($select, $existingselector, $potentialselector));
 echo $OUTPUT->footer();

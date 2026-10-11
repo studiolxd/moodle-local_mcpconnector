@@ -1,0 +1,77 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_mcpconnector/services_page
+
+    The Services tab: each role service with its state and actions, then the
+    deprovision button. The actions post to a confirmation page.
+
+    Context variables required for this template:
+    * rows - The services: shortname, label, exists, editurl.
+    * actionurl - Where the forms post.
+    * sesskey - The session key.
+
+    Example context (json):
+    {
+        "rows": [
+            {"shortname": "mcpconnector_teacher", "label": "Teachers", "exists": true,
+             "editurl": "https://example.com/local/mcpconnector/service.php?service=mcpconnector_teacher"},
+            {"shortname": "mcpconnector_user", "label": "Users", "exists": false, "editurl": ""}
+        ],
+        "actionurl": "https://example.com/local/mcpconnector/services.php",
+        "sesskey": "abc123"
+    }
+}}
+<h2>{{#str}} services_heading, local_mcpconnector {{/str}}</h2>
+<table class="generaltable table">
+    <thead>
+        <tr>
+            <th scope="col">{{#str}} services_table_service, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} services_table_status, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} services_table_actions, local_mcpconnector {{/str}}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{#rows}}
+            <tr>
+                <th scope="row">{{label}}</th>
+                {{#exists}}
+                    <td>{{#str}} ok, local_mcpconnector {{/str}}</td>
+                    <td>
+                        <a href="{{editurl}}" class="btn btn-secondary btn-sm mb-1">{{#str}} editfunctions, local_mcpconnector {{/str}}</a>
+                        <form method="post" action="{{actionurl}}" class="d-inline-block mb-1">
+                            <input type="hidden" name="action" value="restore_service">
+                            <input type="hidden" name="service" value="{{shortname}}">
+                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                            <button type="submit" class="btn btn-secondary btn-sm">{{#str}} service_restore, local_mcpconnector {{/str}}</button>
+                        </form>
+                    </td>
+                {{/exists}}
+                {{^exists}}
+                    <td>{{#str}} missing, local_mcpconnector {{/str}}</td>
+                    <td>-</td>
+                {{/exists}}
+            </tr>
+        {{/rows}}
+    </tbody>
+</table>
+<form method="post" action="{{actionurl}}" class="mt-4">
+    <input type="hidden" name="action" value="deprovision">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    <button type="submit" class="btn btn-danger">{{#str}} deprovision, local_mcpconnector {{/str}}</button>
+</form>
+<p>{{#str}} deprovision_help, local_mcpconnector {{/str}}</p>

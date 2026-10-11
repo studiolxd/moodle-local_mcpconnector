@@ -91,30 +91,11 @@ if ($deny !== '') {
 
 if (!$confirm) {
     echo $OUTPUT->header();
-    echo $OUTPUT->heading(get_string('authorize_heading', 'local_mcpconnector'), 2);
-    echo html_writer::tag('p', get_string('authorize_intro', 'local_mcpconnector', (object) [
-        'name' => s(fullname($USER)),
-        'role' => s(services::display_name($shortname)),
-        'site' => format_string($SITE->fullname, true, ['context' => $context]),
-    ]));
-    echo html_writer::tag('p', get_string('authorize_scope', 'local_mcpconnector'));
-
-    echo html_writer::start_tag('form', ['method' => 'post', 'action' => $PAGE->url->out(false)]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'state', 'value' => $state]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'confirm', 'value' => 1]);
-    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-    echo html_writer::empty_tag('input', [
-        'type' => 'submit',
-        'class' => 'btn btn-primary me-2',
-        'value' => get_string('authorize_allow', 'local_mcpconnector'),
-    ]);
-    echo html_writer::empty_tag('input', [
-        'type' => 'submit',
-        'name' => 'deny',
-        'class' => 'btn btn-secondary',
-        'value' => get_string('authorize_deny', 'local_mcpconnector'),
-    ]);
-    echo html_writer::end_tag('form');
+    echo $OUTPUT->render(new \local_mcpconnector\output\authorize_consent(
+        $state,
+        fullname($USER),
+        services::display_name($shortname)
+    ));
     echo $OUTPUT->footer();
     die();
 }

@@ -22,7 +22,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use local_mcpconnector\local\admin_ui;
 use local_mcpconnector\local\services;
 
 require(__DIR__ . '/../../config.php');
@@ -91,7 +90,7 @@ if ($data = $form->get_data()) {
 
 echo $OUTPUT->header();
 
-admin_ui::print_tabs('services');
+echo $PAGE->get_renderer('local_mcpconnector')->tabs('services');
 
 
 

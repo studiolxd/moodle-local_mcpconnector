@@ -25,7 +25,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use local_mcpconnector\local\admin_ui;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\panel;
@@ -126,7 +125,7 @@ if ($action !== '' && confirm_sesskey()) {
             ]);
             $cancelurl = new moodle_url('/local/mcpconnector/keys.php');
             echo $OUTPUT->header();
-            admin_ui::print_tabs('keys');
+            echo $PAGE->get_renderer('local_mcpconnector')->tabs('keys');
             echo $OUTPUT->confirm(
                 get_string('keys_regenerate_all_confirm', 'local_mcpconnector', count($userids)),
                 $continueurl,
@@ -195,7 +194,7 @@ if ($action !== '' && confirm_sesskey()) {
             ]);
             $cancelurl = new moodle_url('/local/mcpconnector/keys.php');
             echo $OUTPUT->header();
-            admin_ui::print_tabs('keys');
+            echo $PAGE->get_renderer('local_mcpconnector')->tabs('keys');
             echo $OUTPUT->confirm(get_string($confirmstr, 'local_mcpconnector', $username), $continueurl, $cancelurl);
             echo $OUTPUT->footer();
             return;
@@ -313,11 +312,13 @@ if ($action !== '' && confirm_sesskey()) {
     }
 }
 
+$renderer = $PAGE->get_renderer('local_mcpconnector');
+
 echo $OUTPUT->header();
 
-admin_ui::print_tabs('keys');
+echo $renderer->tabs('keys');
 
-echo admin_ui::panel_changed_notice();
+echo $renderer->panel_changed_notice();
 
 $licensekey = license::key();
 if ($licensekey === '' || !license::is_valid()) {
@@ -326,21 +327,6 @@ if ($licensekey === '' || !license::is_valid()) {
     return;
 }
 
-// Refresh from panel action.
-echo html_writer::start_tag('form', [
-    'method' => 'post',
-    'action' => $PAGE->url->out(false),
-    'class' => 'mb-3',
-]);
-echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'refresh']);
-echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-echo html_writer::empty_tag('input', [
-    'type' => 'submit',
-    'value' => get_string('keys_refresh', 'local_mcpconnector'),
-    'class' => 'btn btn-secondary',
-]);
-echo html_writer::end_tag('form');
-
 $totalkeys = $DB->count_records('local_mcpconnector_keys');
 if ($totalkeys === 0) {
     echo $OUTPUT->notification(get_string('keys_empty', 'local_mcpconnector'), 'notifyinfo');
@@ -348,7 +334,7 @@ if ($totalkeys === 0) {
     return;
 }
 
-// Pagination.
+// One page of keys, newest first, with the owner's name in the same query.
 $page = optional_param('page', 0, PARAM_INT);
 $perpage = 20;
 $userfields = \core_user\fields::for_name()->get_sql('u', false, 'user_', '', false)->selects;
@@ -362,107 +348,6 @@ $rows = $DB->get_records_sql(
     $perpage
 );
 
-$table = new html_table();
-$table->head = [
-    get_string('keys_user', 'local_mcpconnector'),
-    get_string('keys_key', 'local_mcpconnector'),
-    get_string('keys_role', 'local_mcpconnector'),
-    get_string('keys_status', 'local_mcpconnector'),
-    get_string('keys_sent', 'local_mcpconnector'),
-    get_string('keys_created', 'local_mcpconnector'),
-    get_string('keys_actions', 'local_mcpconnector'),
-];
-$table->data = [];
-
-foreach ($rows as $row) {
-    $user = $row->user_id ? username_load_fields_from_object(new stdClass(), $row, 'user') : null;
-    $name = $user ? fullname($user) : '-';
-
-    // Translate roles to human-friendly names.
-    $roles = $row->roles !== '' && $row->roles !== null ? explode(',', (string) $row->roles) : [];
-    $translatedroles = [];
-    foreach ($roles as $r) {
-        $translatedroles[] = services::display_name(trim($r));
-    }
-    $role = implode(', ', $translatedroles);
-
-    $status = (string) $row->status;
-    $statuskey = 'key_status_' . $status;
-    if (get_string_manager()->string_exists($statuskey, 'local_mcpconnector')) {
-        $statusdisplay = get_string($statuskey, 'local_mcpconnector');
-    } else {
-        $statusdisplay = $status;
-    }
-
-    $statusdisplay = s($statusdisplay);
-    if (license::key_is_foreign($row) && $status !== 'revoked') {
-        // Issued for another panel: the status says 'active', but the key is
-        // not going to work anywhere until it is regenerated.
-        $statusdisplay .= ' ' . html_writer::span(
-            get_string('key_status_other_panel', 'local_mcpconnector'),
-            'badge badge-warning text-bg-warning',
-            ['title' => get_string('key_status_other_panel_help', 'local_mcpconnector')]
-        );
-    }
-
-    $keylast4 = (string) $row->keylast4;
-    $keydisplay = $keylast4 !== '' ? '…' . $keylast4 : '-';
-
-    $sent = !empty($row->sentat)
-        ? userdate((int) $row->sentat, get_string('strftimedatefullshort', 'langconfig'))
-        : '-';
-    $created = userdate((int) $row->timecreated, get_string('strftimedatefullshort', 'langconfig'));
-
-    $actions = [];
-    $panelkeyid = (string) $row->panelkeyid;
-
-    // Revoked is terminal: no actions remain (re-issue keys from the Users tab).
-    if ($status !== 'revoked') {
-        if ($status === 'suspended') {
-            $actions[] = admin_ui::key_action(
-                'activate',
-                get_string('key_activate', 'local_mcpconnector'),
-                $panelkeyid,
-                $name
-            );
-        } else {
-            $actions[] = admin_ui::key_action(
-                'suspend',
-                get_string('key_suspend', 'local_mcpconnector'),
-                $panelkeyid,
-                $name
-            );
-        }
-        $actions[] = admin_ui::key_action(
-            'revoke',
-            get_string('key_revoke', 'local_mcpconnector'),
-            $panelkeyid,
-            $name
-        );
-        if ($user) {
-            $actions[] = admin_ui::key_action(
-                'regenerate',
-                get_string('key_regenerate_email', 'local_mcpconnector'),
-                $panelkeyid,
-                $name
-            );
-        }
-    }
-
-    $table->data[] = [
-        s($name),
-        s($keydisplay),
-        s($role),
-        $statusdisplay,
-        s($sent),
-        s($created),
-        !empty($actions) ? implode(' ', $actions) : '-',
-    ];
-}
-
-echo html_writer::table($table);
-
-// Pagination bar.
-echo $OUTPUT->paging_bar($totalkeys, $page, $perpage, new moodle_url('/local/mcpconnector/keys.php'));
+echo $renderer->render(new \local_mcpconnector\output\keys_page(array_values($rows), $totalkeys, $page, $perpage));
 
 echo $OUTPUT->footer();

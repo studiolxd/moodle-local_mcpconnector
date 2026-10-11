@@ -104,8 +104,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: moodle-plugin-ci savepoints
 
-      # No mustache/grunt/behat steps: this plugin ships no templates/, amd/ or
-      # behat features, and those commands fail on an empty target.
+      - name: Mustache Lint
+        if: ${{ !cancelled() }}
+        run: moodle-plugin-ci mustache
+
+      # No grunt/behat steps: this plugin ships no amd/ or behat features, and
+      # those commands fail on an empty target.
 
       - name: PHPUnit tests
         if: ${{ !cancelled() }}

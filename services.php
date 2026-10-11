@@ -22,7 +22,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use local_mcpconnector\local\admin_ui;
 use local_mcpconnector\local\panel;
 use local_mcpconnector\local\services;
 
@@ -46,7 +45,7 @@ if ($action === 'restore_service' && confirm_sesskey()) {
         ]);
         $cancelurl = new moodle_url('/local/mcpconnector/services.php');
         echo $OUTPUT->header();
-        admin_ui::print_tabs('services');
+        echo $PAGE->get_renderer('local_mcpconnector')->tabs('services');
         echo $OUTPUT->confirm(
             get_string('service_restore_confirm', 'local_mcpconnector', $serviceshortname),
             $continueurl,
@@ -88,7 +87,7 @@ if ($action === 'deprovision' && confirm_sesskey()) {
         ]);
         $cancelurl = new moodle_url('/local/mcpconnector/services.php');
         echo $OUTPUT->header();
-        admin_ui::print_tabs('services');
+        echo $PAGE->get_renderer('local_mcpconnector')->tabs('services');
         echo $OUTPUT->confirm(
             get_string('deprovision_confirm', 'local_mcpconnector'),
             $continueurl,
@@ -122,62 +121,9 @@ if ($action === 'deprovision' && confirm_sesskey()) {
     }
 }
 
+$renderer = $PAGE->get_renderer('local_mcpconnector');
+
 echo $OUTPUT->header();
-
-admin_ui::print_tabs('services');
-
-echo $OUTPUT->heading(get_string('services_heading', 'local_mcpconnector'), 2);
-
-$services = services::definitions();
-$table = new html_table();
-$table->head = [
-    get_string('services_table_service', 'local_mcpconnector'),
-    get_string('services_table_status', 'local_mcpconnector'),
-    get_string('services_table_actions', 'local_mcpconnector'),
-];
-$table->data = [];
-foreach ($services as $service) {
-    $record = $DB->get_record('external_services', ['shortname' => $service['shortname']], 'id', IGNORE_MISSING);
-    $label = services::display_name($service['shortname']);
-    if ($record) {
-        $restoreurl = new moodle_url('/local/mcpconnector/services.php', [
-            'action' => 'restore_service',
-            'service' => $service['shortname'],
-            'sesskey' => sesskey(),
-        ]);
-        $editfunctions = new moodle_url('/local/mcpconnector/service.php', [
-            'service' => $service['shortname'],
-        ]);
-        $actions = implode(' ', [
-            html_writer::tag('a', get_string('editfunctions', 'local_mcpconnector'), [
-                'href' => $editfunctions,
-                'class' => 'btn btn-secondary',
-            ]),
-            $OUTPUT->single_button($restoreurl, get_string('service_restore', 'local_mcpconnector'), 'post'),
-        ]);
-        $table->data[] = [
-            $label,
-            get_string('ok', 'local_mcpconnector'),
-            $actions,
-        ];
-    } else {
-        $table->data[] = [
-            $label,
-            get_string('missing', 'local_mcpconnector'),
-            '-',
-        ];
-    }
-}
-echo html_writer::table($table);
-
-$deprovisionurl = new moodle_url('/local/mcpconnector/services.php', [
-    'action' => 'deprovision',
-    'sesskey' => sesskey(),
-]);
-echo html_writer::div(
-    $OUTPUT->single_button($deprovisionurl, get_string('deprovision', 'local_mcpconnector'), 'post'),
-    'mt-4'
-);
-echo html_writer::tag('p', get_string('deprovision_help', 'local_mcpconnector'));
-
+echo $renderer->tabs('services');
+echo $renderer->render(new \local_mcpconnector\output\services_page());
 echo $OUTPUT->footer();

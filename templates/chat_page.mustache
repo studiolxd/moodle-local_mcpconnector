@@ -1,0 +1,114 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_mcpconnector/chat_page
+
+    The Chat tab: the identity's status checklist, "Check now", and the role
+    choice with the button that creates or regenerates the identity.
+
+    Context variables required for this template:
+    * licenseok - Whether the license is validated.
+    * none - Whether there is no identity yet.
+    * ready - Whether every piece of the identity checks out.
+    * lines - The status checklist (HTML from language strings, values escaped).
+    * panelerror - Why the panel could not be asked, '' for none.
+    * registeredat - When the key was registered, '' if never.
+    * checkedat - When "Check now" last ran, '' if never.
+    * hasroles - Whether the site has any role to offer.
+    * roles - The roles: value, name, selected.
+    * buttonlabel - "Create" or "Regenerate".
+    * canprovision - Whether the button is enabled.
+    * actionurl - Where the forms post.
+    * sesskey - The session key.
+
+    Example context (json):
+    {
+        "licenseok": true,
+        "none": false,
+        "ready": false,
+        "lines": ["Moodle service account: Studio LXD Chat", "The token works."],
+        "panelerror": "",
+        "registeredat": "Sunday, 11 October 2026, 4:00 PM",
+        "checkedat": "",
+        "hasroles": true,
+        "roles": [{"value": "manager", "name": "Manager", "selected": true}],
+        "buttonlabel": "Regenerate",
+        "canprovision": true,
+        "actionurl": "https://example.com/local/mcpconnector/chat.php",
+        "sesskey": "abc123"
+    }
+}}
+<h2>{{#str}} chat_heading, local_mcpconnector {{/str}}</h2>
+<p>{{#str}} chat_intro, local_mcpconnector {{/str}}</p>
+{{^licenseok}}
+    <div class="alert alert-warning" role="alert">{{#str}} chat_missing_license, local_mcpconnector {{/str}}</div>
+{{/licenseok}}
+
+<h3>{{#str}} chat_status_heading, local_mcpconnector {{/str}}</h3>
+{{#none}}
+    <div class="alert alert-info" role="status">{{#str}} chat_status_none, local_mcpconnector {{/str}}</div>
+{{/none}}
+{{^none}}
+    {{#ready}}<div class="alert alert-success" role="status">{{#str}} chat_status_ready, local_mcpconnector {{/str}}</div>{{/ready}}
+    {{^ready}}<div class="alert alert-warning" role="status">{{#str}} chat_status_incomplete, local_mcpconnector {{/str}}</div>{{/ready}}
+{{/none}}
+<ul>
+    {{#lines}}
+        <li>{{{.}}}</li>
+    {{/lines}}
+</ul>
+{{#panelerror}}
+    <div class="alert alert-danger" role="alert">{{panelerror}}</div>
+{{/panelerror}}
+{{#registeredat}}
+    <p>{{#str}} chat_registered_at, local_mcpconnector, {{registeredat}} {{/str}}</p>
+{{/registeredat}}
+{{#checkedat}}
+    <p>{{#str}} chat_panel_checked_at, local_mcpconnector, {{checkedat}} {{/str}}</p>
+{{/checkedat}}
+<form method="post" action="{{actionurl}}" class="mb-3">
+    <input type="hidden" name="check" value="1">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    <button type="submit" class="btn btn-secondary">{{#str}} chat_check, local_mcpconnector {{/str}}</button>
+</form>
+
+<h3>{{#str}} chat_role_select, local_mcpconnector {{/str}}</h3>
+{{^hasroles}}
+    <div class="alert alert-danger" role="alert">{{#str}} chat_no_roles, local_mcpconnector {{/str}}</div>
+{{/hasroles}}
+{{#hasroles}}
+    <p>{{#str}} chat_role_select_help, local_mcpconnector {{/str}}</p>
+    {{! The scope of what is being granted, before the button and in plain words. }}
+    <div class="alert alert-warning" role="alert">
+        <div>{{#str}} chat_scope_warning, local_mcpconnector {{/str}}</div>
+        <div class="mt-2">{{#str}} chat_scope_narrow, local_mcpconnector {{/str}}</div>
+    </div>
+    <form method="post" action="{{actionurl}}">
+        <input type="hidden" name="action" value="provision">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <div class="mb-3">
+            <label for="local_mcpconnector_chat_role" class="mr-2 me-2">{{#str}} chat_role_label, local_mcpconnector {{/str}}</label>
+            <select name="role" id="local_mcpconnector_chat_role" class="custom-select form-select w-auto d-inline-block">
+                {{#roles}}
+                    <option value="{{value}}"{{#selected}} selected{{/selected}}>{{name}}</option>
+                {{/roles}}
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary"{{^canprovision}} disabled{{/canprovision}}>{{buttonlabel}}</button>
+    </form>
+    <p class="mt-3">{{#str}} chat_key_never_shown, local_mcpconnector {{/str}}</p>
+{{/hasroles}}

@@ -1,0 +1,100 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_mcpconnector/keys_page
+
+    The Keys tab: the refresh button, one page of keys and the paging bar.
+    Every action is a POST form with the session key.
+
+    Context variables required for this template:
+    * actionurl - Where the forms post.
+    * sesskey - The session key.
+    * rows - The keys: keyid, name, key, roles, status, foreign, sent, created,
+      hasactions and actions (action, label, arialabel).
+    * pagingbar - The paging bar HTML.
+
+    Example context (json):
+    {
+        "actionurl": "https://example.com/local/mcpconnector/keys.php",
+        "sesskey": "abc123",
+        "rows": [
+            {
+                "keyid": "6f9619ff-8b86-4d01-b42d-00cf4fc964ff",
+                "name": "Ana García",
+                "key": "…wxyz",
+                "roles": "Teachers",
+                "status": "Active",
+                "foreign": true,
+                "sent": "11/10/26",
+                "created": "11/10/26",
+                "hasactions": true,
+                "actions": [
+                    {"action": "suspend", "label": "Suspend", "arialabel": "Suspend (Ana García)"},
+                    {"action": "revoke", "label": "Revoke", "arialabel": "Revoke (Ana García)"}
+                ]
+            }
+        ],
+        "pagingbar": ""
+    }
+}}
+<form method="post" action="{{actionurl}}" class="mb-3">
+    <input type="hidden" name="action" value="refresh">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    <button type="submit" class="btn btn-secondary">{{#str}} keys_refresh, local_mcpconnector {{/str}}</button>
+</form>
+<table class="generaltable table">
+    <thead>
+        <tr>
+            <th scope="col">{{#str}} keys_user, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} keys_key, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} keys_role, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} keys_status, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} keys_sent, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} keys_created, local_mcpconnector {{/str}}</th>
+            <th scope="col">{{#str}} keys_actions, local_mcpconnector {{/str}}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{#rows}}
+            <tr>
+                <td>{{name}}</td>
+                <td>{{key}}</td>
+                <td>{{roles}}</td>
+                <td>
+                    {{status}}
+                    {{#foreign}}
+                        <span class="badge badge-warning text-bg-warning" title="{{#str}} key_status_other_panel_help, local_mcpconnector {{/str}}">{{#str}} key_status_other_panel, local_mcpconnector {{/str}}</span>
+                    {{/foreign}}
+                </td>
+                <td>{{sent}}</td>
+                <td>{{created}}</td>
+                <td>
+                    {{#actions}}
+                        <form method="post" action="{{actionurl}}" class="d-inline-block mb-1">
+                            <input type="hidden" name="action" value="{{action}}">
+                            <input type="hidden" name="keyid" value="{{keyid}}">
+                            <input type="hidden" name="sesskey" value="{{sesskey}}">
+                            <button type="submit" class="btn btn-secondary btn-sm" aria-label="{{arialabel}}">{{label}}</button>
+                        </form>
+                    {{/actions}}
+                    {{^hasactions}}-{{/hasactions}}
+                </td>
+            </tr>
+        {{/rows}}
+    </tbody>
+</table>
+{{{pagingbar}}}

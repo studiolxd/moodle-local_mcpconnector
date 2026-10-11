@@ -1,0 +1,89 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template local_mcpconnector/license_page
+
+    The License tab: validation status, re-check button and the license and
+    panel secret form. Secrets are never echoed back: the fields are always
+    empty, and a blank field keeps the stored value.
+
+    Context variables required for this template:
+    * statuslabel - The validation status, in words.
+    * checkedat - When the panel last answered, '' if never.
+    * error - The last validation error, '' for none.
+    * haslicense - Whether a license key is stored.
+    * hassecret - Whether a panel secret is stored.
+    * canconfigure - Whether the viewer may change the license and secret.
+    * actionurl - Where the forms post.
+    * sesskey - The session key.
+
+    Example context (json):
+    {
+        "statuslabel": "Valid",
+        "checkedat": "Sunday, 11 October 2026, 4:00 PM",
+        "error": "",
+        "haslicense": true,
+        "hassecret": true,
+        "canconfigure": true,
+        "actionurl": "https://example.com/local/mcpconnector/index.php",
+        "sesskey": "abc123"
+    }
+}}
+<h2>{{#str}} license_heading, local_mcpconnector {{/str}}</h2>
+<p>{{#str}} license_status_label, local_mcpconnector, {{statuslabel}} {{/str}}</p>
+{{#checkedat}}
+    <p>{{#str}} license_checked_at, local_mcpconnector, {{checkedat}} {{/str}}</p>
+{{/checkedat}}
+{{#haslicense}}
+    <form method="post" action="{{actionurl}}" class="mb-3">
+        <input type="hidden" name="recheck" value="1">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <button type="submit" class="btn btn-secondary">{{#str}} license_recheck, local_mcpconnector {{/str}}</button>
+    </form>
+{{/haslicense}}
+{{#error}}
+    <div class="alert alert-danger" role="alert">{{error}}</div>
+{{/error}}
+{{^canconfigure}}
+    <div class="alert alert-info" role="alert">{{#str}} license_config_required, local_mcpconnector {{/str}}</div>
+{{/canconfigure}}
+{{#canconfigure}}
+    <p>{{#str}} panel_pair_notice, local_mcpconnector {{/str}}</p>
+    <form method="post" action="{{actionurl}}" class="mb-4">
+        <input type="hidden" name="action" value="save_license">
+        <input type="hidden" name="sesskey" value="{{sesskey}}">
+        <div class="mb-3">
+            <label for="local_mcpconnector_license" class="form-label">{{#str}} license_label, local_mcpconnector {{/str}}</label>
+            <input type="password" name="license_key" id="local_mcpconnector_license" class="form-control" size="40"
+                autocomplete="off" value="" aria-describedby="local_mcpconnector_license_help">
+            <div id="local_mcpconnector_license_help" class="form-text text-muted">
+                {{#str}} license_help, local_mcpconnector {{/str}}
+                {{#haslicense}} {{#str}} secret_keep_blank, local_mcpconnector {{/str}}{{/haslicense}}
+            </div>
+        </div>
+        <div class="mb-3">
+            <label for="local_mcpconnector_panel_secret" class="form-label">{{#str}} panel_secret, local_mcpconnector {{/str}}</label>
+            <input type="password" name="panel_secret" id="local_mcpconnector_panel_secret" class="form-control" size="40"
+                autocomplete="off" value="" aria-describedby="local_mcpconnector_panel_secret_help">
+            <div id="local_mcpconnector_panel_secret_help" class="form-text text-muted">
+                {{#str}} panel_secret_help, local_mcpconnector {{/str}}
+                {{#hassecret}} {{#str}} secret_keep_blank, local_mcpconnector {{/str}}{{/hassecret}}
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">{{#str}} license_save, local_mcpconnector {{/str}}</button>
+    </form>
+{{/canconfigure}}

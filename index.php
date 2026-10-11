@@ -22,7 +22,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-use local_mcpconnector\local\admin_ui;
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\services;
 
@@ -105,6 +104,8 @@ if ($action === 'save_license' && confirm_sesskey()) {
     }
 }
 
+$renderer = $PAGE->get_renderer('local_mcpconnector');
+
 echo $OUTPUT->header();
 
 if (!empty($notifications)) {
@@ -113,7 +114,7 @@ if (!empty($notifications)) {
     }
 }
 
-admin_ui::print_tabs('license');
+echo $renderer->tabs('license');
 
 $licensekey = (string) get_config('local_mcpconnector', 'license_key');
 $panelsecret = (string) get_config('local_mcpconnector', 'panel_secret');
@@ -152,91 +153,15 @@ if ($licensestatus !== 'ok') {
     echo $OUTPUT->notification(get_string('license_required', 'local_mcpconnector'), 'warning');
 }
 
-echo admin_ui::panel_changed_notice();
+echo $renderer->panel_changed_notice();
 
-echo $OUTPUT->heading(get_string('license_heading', 'local_mcpconnector'), 2);
-
-$statuslabel = get_string('license_status_missing', 'local_mcpconnector');
-if ($licensestatus === 'ok') {
-    $statuslabel = get_string('license_status_ok', 'local_mcpconnector');
-} else if ($licensestatus === 'error') {
-    $statuslabel = get_string('license_status_error', 'local_mcpconnector');
-}
-
-echo html_writer::tag('p', get_string('license_status_label', 'local_mcpconnector', $statuslabel));
-
-if ($checkedat > 0) {
-    echo html_writer::tag('p', get_string('license_checked_at', 'local_mcpconnector', userdate($checkedat)));
-}
-if ($licensekey !== '') {
-    echo html_writer::div(
-        $OUTPUT->single_button(
-            new moodle_url('/local/mcpconnector/index.php', ['recheck' => 1]),
-            get_string('license_recheck', 'local_mcpconnector'),
-            'post'
-        )
-    );
-}
-
-if (!empty($licenseerror) && $licensestatus !== 'ok') {
-    echo $OUTPUT->notification(s($licenseerror), 'notifyproblem');
-}
-
-if (!$canconfigure) {
-    echo $OUTPUT->notification(get_string('license_config_required', 'local_mcpconnector'), 'info');
-    echo $OUTPUT->footer();
-    die();
-}
-
-echo html_writer::tag('p', get_string('panel_pair_notice', 'local_mcpconnector'));
-
-echo html_writer::start_tag('form', [
-    'method' => 'post',
-    'action' => $PAGE->url,
-    'class' => 'mb-4',
-]);
-echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'action', 'value' => 'save_license']);
-echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
-
-// Secrets are never echoed back: the field is rendered empty and only overwrites
-// the stored value when the admin types a new one.
-echo html_writer::start_tag('p');
-echo html_writer::tag('label', get_string('license_label', 'local_mcpconnector'), ['for' => 'local_mcpconnector_license']);
-echo html_writer::empty_tag('input', [
-    'type' => 'password',
-    'name' => 'license_key',
-    'id' => 'local_mcpconnector_license',
-    'value' => '',
-    'size' => 40,
-    'autocomplete' => 'off',
-]);
-echo html_writer::end_tag('p');
-echo html_writer::tag('p', get_string('license_help', 'local_mcpconnector'));
-if ($licensekey !== '') {
-    echo html_writer::tag('p', get_string('secret_keep_blank', 'local_mcpconnector'));
-}
-
-echo html_writer::start_tag('p');
-echo html_writer::tag('label', get_string('panel_secret', 'local_mcpconnector'), ['for' => 'local_mcpconnector_panel_secret']);
-echo html_writer::empty_tag('input', [
-    'type' => 'password',
-    'name' => 'panel_secret',
-    'id' => 'local_mcpconnector_panel_secret',
-    'value' => '',
-    'size' => 40,
-    'autocomplete' => 'off',
-]);
-echo html_writer::end_tag('p');
-echo html_writer::tag('p', get_string('panel_secret_help', 'local_mcpconnector'));
-if ($panelsecret !== '') {
-    echo html_writer::tag('p', get_string('secret_keep_blank', 'local_mcpconnector'));
-}
-
-echo html_writer::empty_tag('input', [
-    'type' => 'submit',
-    'value' => get_string('license_save', 'local_mcpconnector'),
-    'class' => 'btn btn-primary',
-]);
-echo html_writer::end_tag('form');
+echo $renderer->render(new \local_mcpconnector\output\license_page(
+    $licensestatus,
+    $checkedat,
+    (string) $licenseerror,
+    $licensekey !== '',
+    $panelsecret !== '',
+    $canconfigure
+));
 
 echo $OUTPUT->footer();
