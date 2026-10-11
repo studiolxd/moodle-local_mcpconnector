@@ -522,7 +522,6 @@ Verificado: phpcs sin violaciones y **154 tests PHPUnit en verde sobre Moodle 5.
 
 **Pendiente:**
 - **S2 (lado panel):** atar el `state` de OAuth al navegador. Especificado para el equipo del panel junto con los cambios de catálogo (async, `get_job`, `limit`, `unlock`, códigos de error).
-- **B6:** partir `lib.php` en clases.
-- **B7:** pasar las páginas a Mustache + renderers, y la caché MUC del estado de licencia.
+- **B6 y B7 (hechos en 1.5.0):** `lib.php` repartido en clases de `classes/local/` y páginas con plantillas Mustache. Queda solo la caché MUC del estado de licencia.
 - **K5:** pasos antiguos de upgrade que sobrescriben listas.
 - **Subir `requires` a 4.5 LTS:** descartado por ahora (se mantiene 4.2–4.4).

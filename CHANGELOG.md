@@ -2,6 +2,26 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.5.0 — 2026-10-11
+
+Internal restructuring for maintainability and the Moodle plugins directory
+review. **No database change and no change in behaviour** for webservices,
+tasks or the panel.
+
+### Changed
+- **`lib.php` holds only the legacy page callback.** The code moved to
+  autoloaded classes under `classes/local/`, one per responsibility: `panel`
+  (signed API client), `license`, `oauth`, `services`, `tokens`, `roles`,
+  `sync`, `keys`, `key_email` and `chat`. The `LOCAL_MCPCONNECTOR_*`
+  constants are now class constants.
+- **Admin pages render through Mustache templates**: a renderable per page
+  (`classes/output/`) and its template (`templates/`) for License, Keys, Chat,
+  Health, Services, Users and the OAuth consent screen, plus a plugin
+  renderer for the tabs and the panel-change notice. CI lints the templates.
+
+### Fixed
+- The Keys tab showed empty user names since 1.4.0.
+
 ## 1.4.0 — 2026-10-11
 
 Moodle 5.3 support, plus the fixes from a full audit (security, correctness,
