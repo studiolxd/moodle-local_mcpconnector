@@ -196,6 +196,14 @@ final class update_scorm extends external_api {
         $PAGE->set_context($modcontext);
         [$cm, , , $data] = get_moduleinfo_data($cm, $course);
 
+        // get_moduleinfo_data prefills gradepass LOCALE-FORMATTED for the form
+        // ('0,00' in es); the form undoes it with unformat_float, so we must
+        // too, or update_moduleinfo dies on grade_items.gradepass with
+        // "Data truncated" (update_module and update_assign already do).
+        if (isset($data->gradepass)) {
+            $data->gradepass = unformat_float($data->gradepass);
+        }
+
         if ($draftitemid !== null) {
             $data->packagefile = $draftitemid;
         }

@@ -2,6 +2,16 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.5.1 — unreleased
+
+### Fixed
+- **`update_scorm` failed with `dmlwriteexception` on sites whose language uses
+  a decimal comma.** `get_moduleinfo_data` prefills `gradepass` locale-formatted
+  (`'0,00'` in Spanish); `update_scorm` passed it back to `update_moduleinfo`
+  as is and `grade_items.gradepass` rejected it ("Data truncated"). The cause
+  was already fixed in `update_module` and `update_assign`; `update_scorm` was
+  the one caller left without `unformat_float`.
+
 ## 1.5.0 — 2026-10-11
 
 Internal restructuring for maintainability and the Moodle plugins directory
