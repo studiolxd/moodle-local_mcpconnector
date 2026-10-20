@@ -2,7 +2,7 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
-## 1.5.1 — unreleased
+## 1.5.1 — 2026-10-20
 
 ### Fixed
 - **`update_scorm` failed with `dmlwriteexception` on sites whose language uses

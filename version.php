@@ -28,8 +28,8 @@ $plugin->component    = 'local_mcpconnector';
 // Public launch renumbering: the 2.x series was internal; 1.0.0 succeeds
 // 2.24. Moodle upgrades key on $plugin->version (the date integer), never on
 // this label, so updating over any installed 2.x works normally.
-$plugin->release      = '1.5.0';
-$plugin->version      = 2026101102;
+$plugin->release      = '1.5.1';
+$plugin->version      = 2026102001;
 $plugin->requires     = 2023042400; // Moodle 4.2.
 $plugin->supported    = [402, 503]; // Moodle 4.2 to 5.3.
 $plugin->maturity     = MATURITY_STABLE;
