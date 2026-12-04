@@ -19,6 +19,7 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(selector\potential_users::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(privacy\provider::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]

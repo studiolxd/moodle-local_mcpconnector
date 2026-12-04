@@ -25,7 +25,6 @@
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\services;
 
-
 require(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 

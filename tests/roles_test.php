@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\local\roles;
 use local_mcpconnector\local\services;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 /**
  * Unit tests for the pure role-mapping helpers.

@@ -21,6 +21,7 @@ use local_mcpconnector\local\keys;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
 use local_mcpconnector\local\tokens;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\sync::class)]

@@ -19,6 +19,7 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\license;
 use local_mcpconnector\local\panel;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\license::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 /**

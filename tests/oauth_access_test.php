@@ -19,6 +19,7 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\oauth;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\sync;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 /**
  * Tests for who may connect through OAuth: only users the administrator gave

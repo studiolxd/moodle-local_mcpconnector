@@ -17,6 +17,7 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\services;
+
 #[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_install')]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 /**

@@ -17,6 +17,7 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\license;
+
 #[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_upgrade')]
 /**
  * Tests for the 1.4.0 upgrade step.

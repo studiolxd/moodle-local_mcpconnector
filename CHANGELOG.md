@@ -23,6 +23,11 @@ upgrade adds the function to the role services.
   `core_enrol_unenrol_user_enrolment`); the upgrade adds it without touching the
   administrator's changes to the services.
 
+### Style
+- Code style clean under the current moodle-cs (3.9, PHP_CodeSniffer 4): one
+  blank line after the `use` block in 17 files and an inline comment in
+  `update_scorm` that starts with a capital. No functional change.
+
 ## 1.5.1 — 2026-10-20
 
 ### Fixed

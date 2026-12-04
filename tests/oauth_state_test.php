@@ -17,6 +17,7 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\oauth;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\oauth::class)]
 /**
  * Unit tests for local_mcpconnector_verify_oauth_state — the trust anchor of

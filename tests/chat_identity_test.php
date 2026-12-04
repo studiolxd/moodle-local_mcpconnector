@@ -21,6 +21,7 @@ use local_mcpconnector\local\license;
 use local_mcpconnector\local\roles;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\tokens;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\chat::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\panel::class)]
 /**

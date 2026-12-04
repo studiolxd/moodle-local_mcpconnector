@@ -26,6 +26,7 @@ namespace local_mcpconnector\selector;
 
 use local_mcpconnector\local\chat;
 use local_mcpconnector\local\services;
+
 defined('MOODLE_INTERNAL') || die();
 
 global $CFG;

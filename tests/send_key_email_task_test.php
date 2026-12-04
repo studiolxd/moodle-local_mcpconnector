@@ -17,6 +17,7 @@
 namespace local_mcpconnector;
 
 use local_mcpconnector\local\key_email;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\task\send_key_email::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\key_email::class)]
 /**

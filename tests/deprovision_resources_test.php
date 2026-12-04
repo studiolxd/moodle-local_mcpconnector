@@ -18,6 +18,7 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\tokens;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\services::class)]
 #[\PHPUnit\Framework\Attributes\CoversFunction('xmldb_local_mcpconnector_uninstall')]
 /**

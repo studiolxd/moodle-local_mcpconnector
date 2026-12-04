@@ -19,6 +19,7 @@ namespace local_mcpconnector;
 use local_mcpconnector\local\keys;
 use local_mcpconnector\local\services;
 use local_mcpconnector\local\tokens;
+
 #[\PHPUnit\Framework\Attributes\CoversClass(\local_mcpconnector\local\keys::class)]
 /**
  * Reconciliation tests for local_mcpconnector_recalculate_user_key — the
