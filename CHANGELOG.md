@@ -2,6 +2,27 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.6.0 — 2026-12-04
+
+New `local_mcpconnector_unenrol_user` function. **No database change**; the
+upgrade adds the function to the role services.
+
+### Added
+- **`local_mcpconnector_unenrol_user`: unenrol a user through any enrolment
+  method.** Core had no way to do it for methods other than manual:
+  `enrol_manual_unenrol_users` only touches the manual instance, and
+  `core_enrol_unenrol_user_enrolment` needs a user enrolment id that no core
+  webservice returns — so a paid enrolment (`enrol_fee`) could not be removed
+  through the API. Takes `userid`, `courseid` and, optionally, `enrol` (method
+  name) and `instanceid`; without them it removes every enrolment the user has
+  in the course. Same rule as core's function: the method must allow manual
+  unenrolment and the caller needs `enrol/<method>:unenrol`; the method's own
+  `unenrol_user()` does the work. If nothing can be removed the call fails with
+  the reason; if only some can, the rest come back as `warnings`. Added to the
+  admin, manager and editing-teacher services (the ones that already have
+  `core_enrol_unenrol_user_enrolment`); the upgrade adds it without touching the
+  administrator's changes to the services.
+
 ## 1.5.1 — 2026-10-20
 
 ### Fixed
