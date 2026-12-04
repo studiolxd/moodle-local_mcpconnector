@@ -445,5 +445,17 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026101101, 'local', 'mcpconnector');
     }
 
+    if ($oldversion < 2026120400) {
+        // 1.6.0: new local_mcpconnector_unenrol_user function in the role
+        // services. Additive: the services keep every change the
+        // administrator made.
+        require_once($CFG->libdir . '/upgradelib.php');
+        external_update_descriptions('local_mcpconnector');
+        services::ensure();
+        services::add_missing_plugin_functions();
+
+        upgrade_plugin_savepoint(true, 2026120400, 'local', 'mcpconnector');
+    }
+
     return true;
 }

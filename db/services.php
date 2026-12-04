@@ -232,4 +232,12 @@ $functions = [
         'capabilities' => 'moodle/contentbank:upload',
         'ajax'         => false,
     ],
+    'local_mcpconnector_unenrol_user' => [
+        'classname'    => 'local_mcpconnector\\external\\unenrol_user',
+        'methodname'   => 'execute',
+        'description'  => 'Unenrol a user from a course through any enrolment method (fee, self, manual…), '
+            . 'optionally only one method or instance. Needs enrol/<method>:unenrol in the course.',
+        'type'         => 'write',
+        'ajax'         => false,
+    ],
 ];
