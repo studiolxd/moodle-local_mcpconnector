@@ -457,5 +457,18 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120400, 'local', 'mcpconnector');
     }
 
+    if ($oldversion < 2026120800) {
+        // 1.7.0: new local_mcpconnector_create_supervideo and
+        // local_mcpconnector_update_supervideo functions in the role
+        // services. Additive: the services keep every change the
+        // administrator made.
+        require_once($CFG->libdir . '/upgradelib.php');
+        external_update_descriptions('local_mcpconnector');
+        services::ensure();
+        services::add_missing_plugin_functions();
+
+        upgrade_plugin_savepoint(true, 2026120800, 'local', 'mcpconnector');
+    }
+
     return true;
 }

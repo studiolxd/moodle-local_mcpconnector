@@ -42,6 +42,9 @@ final class url_file {
     /** Maximum accepted download size in bytes (512 MiB). */
     public const MAX_BYTES = 536870912;
 
+    /** @var callable|null PHPUnit-only stand-in for the HTTP download (set_test_fetcher). */
+    private static $testfetcher = null;
+
     /**
      * Downloads an HTTPS URL into a user draft area and returns the draft item id.
      *
@@ -98,49 +101,15 @@ final class url_file {
             reject::because('error_httpsurlrequired', 'fileurl');
         }
 
-        // Download to a temp file (never into memory — files can be large).
-        // Moodle's curl wrapper applies curl_security_helper by default, which
-        // blocks internal hosts/ports (SSRF), and emulates redirects so every
-        // hop goes through that check again — do NOT bypass it. The options
-        // are the ones download_file_content() uses, plus a size cap enforced
-        // WHILE downloading: MAXFILESIZE stops early when the server announces
-        // the length, the progress callback aborts when it does not (chunked
-        // responses), so an oversized file never fills the disk first.
+        // Never into memory — files can be large: see download().
         $tmpfile = tempnam(make_temp_directory('mcpconnector'), 'urlfile');
         try {
-            $fh = fopen($tmpfile, 'w');
-            if (!$fh) {
-                reject::because('error_tempfilewrite');
-            }
-            $curl = new \curl();
-            $curl->get($url, null, [
-                'CURLOPT_SSL_VERIFYPEER' => true,
-                'CURLOPT_CONNECTTIMEOUT' => 20,
-                'CURLOPT_TIMEOUT' => 300,
-                'CURLOPT_FOLLOWLOCATION' => 1,
-                'CURLOPT_MAXREDIRS' => 5,
-                'CURLOPT_RETURNTRANSFER' => true,
-                'CURLOPT_NOBODY' => false,
-                'CURLOPT_FILE' => $fh,
-                'CURLOPT_MAXFILESIZE' => self::MAX_BYTES,
-                'CURLOPT_NOPROGRESS' => false,
-                'CURLOPT_PROGRESSFUNCTION' => function ($ch, $dltotal, $dlnow): int {
-                    // Non-zero aborts the transfer (CURLE_ABORTED_BY_CALLBACK).
-                    return $dlnow > self::MAX_BYTES ? 1 : 0;
-                },
-            ]);
-            fclose($fh);
-
-            $errno = (int) $curl->get_errno();
-            if ($errno === CURLE_FILESIZE_EXCEEDED || $errno === CURLE_ABORTED_BY_CALLBACK) {
-                reject::because('error_filetoolarge');
-            }
-            $status = (int) ($curl->get_info()['http_code'] ?? 0);
-            if ($errno || $status !== 200) {
-                // The curl error first: a URL blocked by curl_security_helper
-                // only leaves its explanation there (no errno, no status).
-                $detail = $curl->error ?: ($status ? "HTTP {$status}" : "curl error {$errno}");
-                reject::because('error_downloadfailed', $detail);
+            if (self::$testfetcher !== null) {
+                // PHPUnit only (set_test_fetcher refuses anywhere else): the
+                // payload stands in for the HTTP leg; every check below runs.
+                file_put_contents($tmpfile, (string) (self::$testfetcher)($url));
+            } else {
+                self::download($url, $tmpfile);
             }
 
             $size = (int) filesize($tmpfile);
@@ -162,6 +131,75 @@ final class url_file {
         }
 
         return $tmpfile;
+    }
+
+    /**
+     * The HTTP leg of fetch_to_temp(): writes the body of $url into $tmpfile.
+     *
+     * Download to a temp file (never into memory — files can be large).
+     * Moodle's curl wrapper applies curl_security_helper by default, which
+     * blocks internal hosts/ports (SSRF), and emulates redirects so every
+     * hop goes through that check again — do NOT bypass it. The options
+     * are the ones download_file_content() uses, plus a size cap enforced
+     * WHILE downloading: MAXFILESIZE stops early when the server announces
+     * the length, the progress callback aborts when it does not (chunked
+     * responses), so an oversized file never fills the disk first.
+     *
+     * @param string $url HTTPS URL of the file.
+     * @param string $tmpfile Temp file to write.
+     */
+    private static function download(string $url, string $tmpfile): void {
+        $fh = fopen($tmpfile, 'w');
+        if (!$fh) {
+            reject::because('error_tempfilewrite');
+        }
+        $curl = new \curl();
+        $curl->get($url, null, [
+            'CURLOPT_SSL_VERIFYPEER' => true,
+            'CURLOPT_CONNECTTIMEOUT' => 20,
+            'CURLOPT_TIMEOUT' => 300,
+            'CURLOPT_FOLLOWLOCATION' => 1,
+            'CURLOPT_MAXREDIRS' => 5,
+            'CURLOPT_RETURNTRANSFER' => true,
+            'CURLOPT_NOBODY' => false,
+            'CURLOPT_FILE' => $fh,
+            'CURLOPT_MAXFILESIZE' => self::MAX_BYTES,
+            'CURLOPT_NOPROGRESS' => false,
+            'CURLOPT_PROGRESSFUNCTION' => function ($ch, $dltotal, $dlnow): int {
+                // Non-zero aborts the transfer (CURLE_ABORTED_BY_CALLBACK).
+                return $dlnow > self::MAX_BYTES ? 1 : 0;
+            },
+        ]);
+        fclose($fh);
+
+        $errno = (int) $curl->get_errno();
+        if ($errno === CURLE_FILESIZE_EXCEEDED || $errno === CURLE_ABORTED_BY_CALLBACK) {
+            reject::because('error_filetoolarge');
+        }
+        $status = (int) ($curl->get_info()['http_code'] ?? 0);
+        if ($errno || $status !== 200) {
+            // The curl error first: a URL blocked by curl_security_helper
+            // only leaves its explanation there (no errno, no status).
+            $detail = $curl->error ?: ($status ? "HTTP {$status}" : "curl error {$errno}");
+            reject::because('error_downloadfailed', $detail);
+        }
+    }
+
+    /**
+     * PHPUnit only: replaces the HTTP leg of fetch_to_temp() with a callable
+     * that receives the URL and returns the body (or throws, like a failed
+     * download). Everything else — the HTTPS check, size cap, empty-file
+     * check, the caller's validator and the draft staging — still runs, so
+     * tests exercise the real code path minus the network. Pass null to
+     * restore the real download.
+     *
+     * @param callable|null $fetcher function(string $url): string
+     */
+    public static function set_test_fetcher(?callable $fetcher): void {
+        if (!(defined('PHPUNIT_TEST') && PHPUNIT_TEST)) {
+            throw new \coding_exception('url_file::set_test_fetcher() is only available to PHPUnit');
+        }
+        self::$testfetcher = $fetcher;
     }
 
     /**

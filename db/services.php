@@ -64,6 +64,24 @@ $functions = [
         'capabilities' => 'moodle/course:manageactivities',
         'ajax'         => false,
     ],
+    'local_mcpconnector_create_supervideo' => [
+        'classname'    => 'local_mcpconnector\external\create_supervideo',
+        'methodname'   => 'execute',
+        'description'  => 'Create a Super Video (mod_supervideo 3.4.2+) activity downloading its video and WebVTT '
+            . 'caption tracks from HTTPS URLs, with transcript and completion by percentage watched.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_update_supervideo' => [
+        'classname'    => 'local_mcpconnector\external\update_supervideo',
+        'methodname'   => 'execute',
+        'description'  => 'Replace the video and/or caption tracks of a Super Video activity, or change its settings, '
+            . 'keeping its cmid, views and completions.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
     'local_mcpconnector_update_section' => [
         'classname'    => 'local_mcpconnector\external\update_section',
         'methodname'   => 'execute',

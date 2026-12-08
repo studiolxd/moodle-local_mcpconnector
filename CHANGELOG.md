@@ -2,6 +2,62 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.7.0 — 2026-12-08
+
+New `local_mcpconnector_create_supervideo` and
+`local_mcpconnector_update_supervideo` functions. **No database change**; the
+upgrade adds both functions to the role services. They need Super Video
+(`mod_supervideo`) **3.4.2** (`2026112500`) or later — the first version with
+caption tracks and the interactive transcript — and reject older versions
+(`error_supervideoversion`).
+
+### Added
+- **`local_mcpconnector_create_supervideo`: create a Super Video activity
+  from an uploaded video.** Like `create_scorm`, the caller passes HTTPS URLs
+  (`videourl` and one `url` per caption track, normally `fileUrl`s from
+  `moodle_request_file_upload`) and the Moodle server downloads them with
+  `url_file` (SSRF guard, 512 MiB cap). The video must be detected as
+  `video/*` and is stored as `.mp4`, `.m4v` or `.webm` (`video.mp4` if the
+  name has none of them); each WebVTT track is checked with Super Video's own
+  parser (`caption\validator::webvtt`, 5 MiB) and stored as `.vtt`
+  (`captions.vtt` as fallback). Parameters: `courseid`, `sectionnum`, `name`,
+  `videourl`, `videofilename`, `intro`, `visible`, `captions[]` (`url`,
+  `label`, `language`, `kind`, `isdefault`, `filename`; at most 20 and one
+  default), `idnumber`, and the settings `transcriptenabled` (default 1 with
+  captions, else 0; 1 without captions is rejected), `transcriptdownload`,
+  `completionpercent` (above 0 = automatic completion, needs course
+  completion), `grade_approval`, `showcontrols` and `autoplay` (default: the
+  site's Super Video defaults) and `playersize`. Everything that can be
+  checked is checked before downloading, the downloads before creating, and
+  the tracks go through the plugin's `caption\manager::inspect` before
+  `add_moduleinfo()`; the activity is built as the settings form submits it,
+  so Super Video saves the video and the tracks itself. If the created
+  activity does not come out as asked (video, number of tracks, transcript,
+  completion) it is deleted and the call fails.
+- **`local_mcpconnector_update_supervideo`: replace the video and/or caption
+  tracks of an existing Super Video, or change its settings**, keeping its
+  cmid, the recorded views (`supervideo_view`, never touched) and the
+  completions. Optional `name`, `intro`, `visible`, `videourl` /
+  `videofilename` (an activity playing from YouTube, a link… becomes an
+  uploaded video), `captionsmode` (`keep`: the given tracks are added after
+  the existing ones, and a new default takes the default mark; `replace`:
+  only the given tracks remain) and the same settings as create. The caption
+  form always carries every existing track, as Super Video requires.
+  Completion is only unlocked when the tracking mode has to change (a
+  `completionpercent` above 0 on an activity without automatic completion),
+  because that resets and recalculates every learner's completion; changing
+  only `completionpercent` leaves recorded completions as they are. Both
+  cases, a replaced video (stored percentages refer to the old length) and
+  a transcript switched off for lack of tracks come back in `warnings`.
+- Both return the activity's state: `cmid`, `instanceid`, `origem`,
+  `videofile` (`filename`, `filesize`), `captions[]` (`id`, `label`,
+  `language`, `kind`, `isdefault`, `filename`), `transcriptenabled`,
+  `transcriptdownload`, `completionpercent`, `completion`, `visible` and
+  `warnings[]`; update adds `replaced` (`video`, `captions`) and
+  `captionsadded`.
+- `url_file::set_test_fetcher()`: PHPUnit-only stand-in for the HTTP leg, so
+  the tests run the real validation and staging without a network.
+
 ## 1.6.0 — 2026-12-04
 
 New `local_mcpconnector_unenrol_user` function. **No database change**; the
