@@ -20,7 +20,8 @@ use core\task\adhoc_task;
 use local_mcpconnector\local\jobs;
 
 /**
- * Runs an async course backup or restore (see \local_mcpconnector\local\jobs).
+ * Runs an async job (see \local_mcpconnector\local\jobs): course backup or
+ * restore, activity copy, file or package export.
  *
  * Runs as the user who requested it, and re-checks their capabilities: they
  * may have lost them since. Failures are recorded on the job, never thrown: a
@@ -70,6 +71,20 @@ final class course_transfer extends adhoc_task {
                     (int) $params['categoryid'],
                     (string) $params['fullname'],
                     (string) $params['shortname']
+                );
+            } else if ($job->type === 'copymodule') {
+                $result = \local_mcpconnector\external\copy_module::run(
+                    (int) $params['cmid'],
+                    (int) $params['targetcourseid'],
+                    (int) $params['sectionnum'],
+                    (string) $params['name']
+                );
+            } else if ($job->type === 'exportfile') {
+                $result = \local_mcpconnector\external\export_file::run($params, (string) $params['uploadurl']);
+            } else if ($job->type === 'exportpackage') {
+                $result = \local_mcpconnector\external\export_module_package::run(
+                    (int) $params['cmid'],
+                    (string) $params['uploadurl']
                 );
             } else {
                 throw new \coding_exception('Unknown job type ' . $job->type);

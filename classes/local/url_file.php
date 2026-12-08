@@ -241,7 +241,7 @@ final class url_file {
      * @param string $fallback
      * @return string
      */
-    private static function filename(string $url, ?string $forced, string $fallback): string {
+    public static function filename(string $url, ?string $forced, string $fallback): string {
         $name = $forced ?? basename(parse_url($url, PHP_URL_PATH) ?? '');
         $name = clean_param($name, PARAM_FILE);
         return $name === '' ? $fallback : $name;

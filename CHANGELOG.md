@@ -4,8 +4,9 @@ All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
 ## 1.8.0 — unreleased
 
-Control of any activity's settings from the MCP. **No database change**; the
-upgrade adds the new functions to the role services.
+Control of any activity's settings — and of the content of quizzes, lessons,
+feedbacks, databases, folders and books — from the MCP. **No database
+change**; the upgrade adds the new functions to the role services.
 
 ### Changed (behaviour)
 - **`local_mcpconnector_create_quiz` now starts from the site's quiz
@@ -81,6 +82,56 @@ upgrade adds the new functions to the role services.
   browser, but each of those fields is reported as a value the call did not
   change, with the `settings` that fixes it in the same call (e.g.
   `{"completionscoreenabled": 0}`).
+- **`local_mcpconnector_copy_module`**: copy an activity (with its content,
+  files and questions) into a section of the same or another course, as
+  "Duplicate" or the import page do — backup and restore of the one activity.
+  Needs the import capabilities in both courses. In its own course the copy
+  gets Moodle's "(copy)" name unless `name` is given. `async: 1` queues it as
+  a job, followed with `get_job` (which now also returns `cmid` and `name`).
+- **Files out of Moodle by presigned URL**, direct or as a job (`async`):
+  **`local_mcpconnector_export_file`** uploads one stored file (context,
+  component, area, item, path, name) with a clean PUT — only for whoever can
+  manage its context (the activity, the course, the block, the category, the
+  site, or their own user files), never less than downloading it;
+  **`local_mcpconnector_export_module_package`** uploads an activity's main
+  package: a SCORM's or H5P's package, a File resource's main file, an IMS
+  content package, a Folder as a .zip.
+- **Feedback questions**: **`add_feedback_items`** with readable types
+  (multiple choice as radio, checkbox or dropdown; rated; numeric; short and
+  long text; label; information; page break), required, label, dependency on
+  another item and position — each saved through its type's own form, so
+  Moodle encodes and validates it; **`copy_feedback_items`** between two
+  activities (append or replace; dependencies and images follow);
+  **`list_feedback_templates`** and **`use_feedback_template`** (append or
+  replace). Replacing is refused while the activity has responses.
+- **Quiz structure** (beyond core's `mod_quiz_update_slots`, which already
+  edits marks, numbering and "requires previous"):
+  **`get_quiz_structure`**, **`list_questions`** (a bank category's
+  questions), **`add_quiz_questions`** (specific questions, page and mark),
+  **`remove_quiz_slots`**, **`move_quiz_slot`**, **`set_quiz_page_breaks`**
+  (repaginate and/or a break after given slots) and **`set_quiz_sections`**
+  (headings and shuffling, declaratively). Refused once the quiz has
+  attempts, as on the questions page; random questions stay with core's
+  `mod_quiz_add_random_questions`.
+- **Lesson pages**: **`add_lesson_pages`** (content pages, multiple choice,
+  true/false, short answer, numerical, matching, essay; end of branch,
+  cluster, end of cluster) with answers, responses, scores and jumps given as
+  `next`, `end`, `previous`… or a page's id or exact title, also of a page
+  added later in the same call; **`update_lesson_page`** (what is not given
+  stays; can also move it) and **`delete_lesson_page`**. Each question page
+  goes through its type's own form.
+- **Database fields and presets**: **`add_data_fields`** (every field type,
+  with readable settings and the choices of menus, radio buttons and
+  checkboxes; each type's own validation; appended to the templates as the
+  Fields page does), **`delete_data_field`**, **`list_data_presets`** and
+  **`import_data_preset`** (a site preset or a preset .zip by URL; refused
+  if it would delete fields of a database that has entries).
+- **`local_mcpconnector_update_folder_files`**: add (by HTTPS URL, in any
+  subfolder), replace and delete files of a Folder; every download happens
+  before anything changes.
+- **Book chapters**: **`add_book_chapters`** (at the end or at a position,
+  chapters and subchapters, hidden), **`update_book_chapter`** and
+  **`reorder_book_chapters`**.
 
 ### Known limits
 - Subsections are edited as course sections (`update_section`): their

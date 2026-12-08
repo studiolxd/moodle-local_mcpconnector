@@ -17,7 +17,8 @@
 namespace local_mcpconnector\local;
 
 /**
- * Background jobs started from the webservices (async course backup/restore).
+ * Background jobs started from the webservices (async course backup/restore,
+ * activity copy, file and package export).
  *
  * A whole-course backup or restore can outlast any HTTP timeout between the
  * MCP client and Moodle. With async=1 the webservice only validates the
@@ -36,7 +37,7 @@ final class jobs {
     /**
      * Records a job and queues the task that runs it, as the current user.
      *
-     * @param string $type 'backup' or 'restore'.
+     * @param string $type backup, restore, copymodule, exportfile or exportpackage.
      * @param array $params What the task needs to run it.
      * @return int Job id.
      */
