@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\module_form;
 use local_mcpconnector\local\reject;
 
 /**
@@ -30,6 +31,10 @@ use local_mcpconnector\local\reject;
  * core webservice can create a forum, assignment, etc. This uses the supported
  * add_moduleinfo() path (the same machinery as the settings form) with the
  * module type's defaults.
+ *
+ * With settings (or validate_only) the activity is built through its own
+ * settings form instead (local\module_form): the site's defaults for that
+ * module, any field of the form, and the module's own validation.
  *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
@@ -139,6 +144,8 @@ class create_module extends external_api {
                 VALUE_DEFAULT,
                 null
             ),
+            'settings' => module_form::settings_parameter(),
+            'validate_only' => module_form::validate_only_parameter(),
         ]);
     }
 
@@ -154,6 +161,8 @@ class create_module extends external_api {
      * @param string|null $content
      * @param string|null $externalurl
      * @param int|null $display
+     * @param string|null $settings
+     * @param bool $validateonly
      * @return array
      */
     public static function execute(
@@ -165,7 +174,9 @@ class create_module extends external_api {
         int $visible = 1,
         ?string $content = null,
         ?string $externalurl = null,
-        ?int $display = null
+        ?int $display = null,
+        ?string $settings = null,
+        bool $validateonly = false
     ): array {
         global $CFG, $DB;
 
@@ -183,6 +194,8 @@ class create_module extends external_api {
             'content' => $content,
             'externalurl' => $externalurl,
             'display' => $display,
+            'settings' => $settings,
+            'validate_only' => $validateonly,
         ] = self::validate_parameters(self::execute_parameters(), [
             'courseid' => $courseid,
             'modname' => $modname,
@@ -193,6 +206,8 @@ class create_module extends external_api {
             'content' => $content,
             'externalurl' => $externalurl,
             'display' => $display,
+            'settings' => $settings,
+            'validate_only' => $validateonly,
         ]);
 
         $course = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
@@ -203,6 +218,33 @@ class create_module extends external_api {
 
         if (($externalurl !== null || $display !== null) && $modname !== 'url') {
             reject::because('error_urlonlyparams', $modname);
+        }
+        if ($content !== null && $modname !== 'page') {
+            reject::because('error_contentpageonly', $modname);
+        }
+
+        if ($settings !== null || $validateonly) {
+            $values = module_form::decode_settings($settings);
+            $legacy = ['name' => $name, 'visible' => $visible];
+            if ($intro !== '' && !array_key_exists('introeditor', $values)) {
+                $legacy['intro'] = $intro;
+            }
+            if ($content !== null) {
+                $legacy['page'] = $content;
+            }
+            if ($externalurl !== null) {
+                $legacy['externalurl'] = $externalurl;
+            }
+            if ($display !== null) {
+                $legacy['display'] = $display;
+            }
+            $result = module_form::for_new($course, $modname, $sectionnum)->apply($values + $legacy, $validateonly);
+            return [
+                'cmid' => $result['cmid'],
+                'instanceid' => $result['instanceid'],
+                'changes' => $result['changes'],
+                'warnings' => $result['warnings'],
+            ];
         }
         if ($modname === 'url') {
             // A url resource without a destination is useless — require it.
@@ -227,6 +269,8 @@ class create_module extends external_api {
         return [
             'cmid' => (int) $created->coursemodule,
             'instanceid' => (int) $created->instance,
+            'changes' => [],
+            'warnings' => [],
         ];
     }
 
@@ -344,8 +388,8 @@ class create_module extends external_api {
      */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
-            'cmid' => new external_value(PARAM_INT, 'New course module id'),
-            'instanceid' => new external_value(PARAM_INT, 'New module instance id'),
-        ]);
+            'cmid' => new external_value(PARAM_INT, 'New course module id (0 with validate_only)'),
+            'instanceid' => new external_value(PARAM_INT, 'New module instance id (0 with validate_only)'),
+        ] + module_form::result_returns());
     }
 }

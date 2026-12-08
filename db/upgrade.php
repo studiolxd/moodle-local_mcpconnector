@@ -470,5 +470,20 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120800, 'local', 'mcpconnector');
     }
 
+    if ($oldversion < 2026120802) {
+        // 1.8.0: settings of any activity through its own form
+        // (local_mcpconnector_get_module_form, settings in create_module and
+        // update_module) and the update_quiz, create/update_feedback,
+        // create/update_coursecertificate and list_certificate_templates
+        // functions in the role services. Additive: the services keep every
+        // change the administrator made.
+        require_once($CFG->libdir . '/upgradelib.php');
+        external_update_descriptions('local_mcpconnector');
+        services::ensure();
+        services::add_missing_plugin_functions();
+
+        upgrade_plugin_savepoint(true, 2026120802, 'local', 'mcpconnector');
+    }
+
     return true;
 }

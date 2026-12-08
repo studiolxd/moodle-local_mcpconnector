@@ -54,20 +54,23 @@ final class url_file {
      * @param string $fallbackfilename Used when the URL has no usable filename.
      * @param callable|null $validate Called with the temp file path after the
      *     download; throw from it to reject the payload.
-     * @return int Draft item id holding the single staged file.
+     * @param int|null $draftitemid Existing draft area of the current user to
+     *     add the file to (several files in one area); null starts a new one.
+     * @return int Draft item id holding the staged file.
      */
     public static function fetch_to_draft(
         string $url,
         ?string $forcedfilename = null,
         string $fallbackfilename = 'file.bin',
-        ?callable $validate = null
+        ?callable $validate = null,
+        ?int $draftitemid = null
     ): int {
         global $USER;
 
         $tmpfile = self::fetch_to_temp($url, $validate);
         try {
             $usercontext = \context_user::instance($USER->id);
-            $draftitemid = file_get_unused_draft_itemid();
+            $draftitemid = $draftitemid ?? file_get_unused_draft_itemid();
             get_file_storage()->create_file_from_pathname([
                 'contextid' => $usercontext->id,
                 'component' => 'user',

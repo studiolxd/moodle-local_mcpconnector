@@ -20,15 +20,19 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\module_form;
+use local_mcpconnector\local\quiz_settings;
 
 /**
  * Create a quiz (mod_quiz) with its main settings configurable.
  *
  * Fills a Moodle core gap: mod_quiz's webservices are attempt/read only —
- * nothing creates or configures a quiz. Built on add_moduleinfo with the
- * canonical default map from mod/quiz/tests/generator (quiz_add_instance and
- * quiz_process_options read most of these fields unconditionally, so every
- * one must be present). Populate it with questions via
+ * nothing creates or configures a quiz. Since 1.8.0 the quiz is built
+ * through its own settings form (local\module_form): it starts from the
+ * site's quiz defaults (Site administration > Plugins > Quiz), exactly like
+ * "Add an activity", and is validated by the quiz's own rules. Readable
+ * shortcuts cover the review options and the overall feedback; any other
+ * field goes in settings. Populate it with questions via
  * local_mcpconnector_import_questions.
  *
  * @package    local_mcpconnector
@@ -37,7 +41,10 @@ use core_external\external_value;
  */
 final class create_quiz extends external_api {
     /**
-     * Canonical mod_quiz defaults (mirrors mod/quiz/tests/generator/lib.php).
+     * Canonical mod_quiz defaults (mirrors mod/quiz/tests/generator/lib.php),
+     * used by create_module's quick path for modname quiz. create_quiz itself
+     * uses the site defaults since 1.8.0.
+     *
      * Literals on purpose: QUIZ_GRADEHIGHEST = '1', QUIZ_NAVMETHOD_FREE =
      * 'free' — runtime defines can't appear in a class constant.
      */
@@ -111,33 +118,9 @@ final class create_quiz extends external_api {
             'name' => new external_value(PARAM_TEXT, 'Quiz name', VALUE_REQUIRED),
             'intro' => new external_value(PARAM_RAW, 'Description (HTML)', VALUE_DEFAULT, ''),
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden', VALUE_DEFAULT, 1),
-            'timeopen' => new external_value(PARAM_INT, 'Open timestamp (0 = always)', VALUE_DEFAULT, null),
-            'timeclose' => new external_value(PARAM_INT, 'Close timestamp (0 = never)', VALUE_DEFAULT, null),
-            'timelimit' => new external_value(PARAM_INT, 'Time limit in seconds (0 = none)', VALUE_DEFAULT, null),
-            'attempts' => new external_value(PARAM_INT, 'Allowed attempts (0 = unlimited)', VALUE_DEFAULT, null),
-            'grademethod' => new external_value(
-                PARAM_INT,
-                'Grading: 1 highest, 2 average, 3 first, 4 last attempt',
-                VALUE_DEFAULT,
-                null
-            ),
-            'grade' => new external_value(PARAM_FLOAT, 'Maximum grade (default 100)', VALUE_DEFAULT, null),
-            'gradepass' => new external_value(PARAM_FLOAT, 'Grade to pass (0 = none)', VALUE_DEFAULT, null),
-            'preferredbehaviour' => new external_value(
-                PARAM_ALPHANUMEXT,
-                'Question behaviour: deferredfeedback (default), immediatefeedback, interactive, adaptive…',
-                VALUE_DEFAULT,
-                null
-            ),
-            'questionsperpage' => new external_value(PARAM_INT, 'New page every N questions (default 1)', VALUE_DEFAULT, null),
-            'shuffleanswers' => new external_value(
-                PARAM_INT,
-                'Shuffle within questions: 1 yes (default), 0 no',
-                VALUE_DEFAULT,
-                null
-            ),
-            'navmethod' => new external_value(PARAM_ALPHA, "Navigation: 'free' (default) or 'sequential'", VALUE_DEFAULT, null),
-            'password' => new external_value(PARAM_TEXT, 'Password required to attempt', VALUE_DEFAULT, null),
+        ] + quiz_settings::parameters() + [
+            'settings' => module_form::settings_parameter(),
+            'validate_only' => module_form::validate_only_parameter(),
         ]);
     }
 
@@ -161,6 +144,10 @@ final class create_quiz extends external_api {
      * @param int|null $shuffleanswers
      * @param string|null $navmethod
      * @param string|null $password
+     * @param array $review
+     * @param array $overallfeedback
+     * @param string|null $settings
+     * @param bool $validateonly
      * @return array
      */
     public static function execute(
@@ -180,13 +167,13 @@ final class create_quiz extends external_api {
         ?int $questionsperpage = null,
         ?int $shuffleanswers = null,
         ?string $navmethod = null,
-        ?string $password = null
+        ?string $password = null,
+        array $review = [],
+        array $overallfeedback = [],
+        ?string $settings = null,
+        bool $validateonly = false
     ): array {
-        global $CFG, $DB;
-
-        require_once($CFG->dirroot . '/course/modlib.php');
-        require_once($CFG->dirroot . '/course/lib.php');
-        require_once($CFG->dirroot . '/mod/quiz/lib.php');
+        global $DB;
 
         $params = self::validate_parameters(self::execute_parameters(), [
             'courseid' => $courseid,
@@ -206,49 +193,30 @@ final class create_quiz extends external_api {
             'shuffleanswers' => $shuffleanswers,
             'navmethod' => $navmethod,
             'password' => $password,
+            'review' => $review,
+            'settings' => $settings,
+            'validate_only' => $validateonly,
+            'overallfeedback' => $overallfeedback,
         ]);
 
         $course = $DB->get_record('course', ['id' => $params['courseid']], '*', MUST_EXIST);
-        $coursecontext = \context_course::instance($course->id);
-
-        self::validate_context($coursecontext);
+        self::validate_context(\context_course::instance($course->id));
         create_module::require_can_add($course, 'quiz', $params['sectionnum']);
 
-        $extra = self::QUIZ_DEFAULTS;
-        // The form field is quizpassword (quiz_process_options renames it).
-        $overridemap = [
-            'timeopen' => 'timeopen',
-            'timeclose' => 'timeclose',
-            'timelimit' => 'timelimit',
-            'attempts' => 'attempts',
-            'grademethod' => 'grademethod',
-            'grade' => 'grade',
-            'gradepass' => 'gradepass',
-            'preferredbehaviour' => 'preferredbehaviour',
-            'questionsperpage' => 'questionsperpage',
-            'shuffleanswers' => 'shuffleanswers',
-            'navmethod' => 'navmethod',
-            'password' => 'quizpassword',
-        ];
-        foreach ($overridemap as $param => $field) {
-            if ($params[$param] !== null) {
-                $extra[$field] = $params[$param];
-            }
+        $values = module_form::decode_settings($params['settings']);
+        $form = module_form::for_new($course, 'quiz', $params['sectionnum']);
+        $quiz = quiz_settings::translate($form, $params);
+        $named = ['name' => $params['name'], 'visible' => $params['visible']] + $quiz['settings'];
+        if ($params['intro'] !== '') {
+            $named['intro'] = $params['intro'];
         }
-
-        $created = create_module::add(
-            $course,
-            'quiz',
-            $params['sectionnum'],
-            $params['name'],
-            $params['intro'],
-            $params['visible'],
-            $extra
-        );
+        $result = $form->apply($values + $named, $params['validate_only'], $quiz['inputs']);
 
         return [
-            'cmid' => (int) $created->coursemodule,
-            'instanceid' => (int) $created->instance,
+            'cmid' => $result['cmid'],
+            'instanceid' => $result['instanceid'],
+            'changes' => $result['changes'],
+            'warnings' => $result['warnings'],
         ];
     }
 
@@ -259,8 +227,8 @@ final class create_quiz extends external_api {
      */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
-            'cmid' => new external_value(PARAM_INT, 'New course module id'),
-            'instanceid' => new external_value(PARAM_INT, 'New quiz instance id'),
-        ]);
+            'cmid' => new external_value(PARAM_INT, 'New course module id (0 with validate_only)'),
+            'instanceid' => new external_value(PARAM_INT, 'New quiz instance id (0 with validate_only)'),
+        ] + module_form::result_returns());
     }
 }

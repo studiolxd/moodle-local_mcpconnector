@@ -106,4 +106,21 @@ final class update_section_test extends \advanced_testcase {
         $this->expectException(\dml_missing_record_exception::class);
         update_section::execute((int) $course->id, 99, 'x');
     }
+
+    public function test_sets_and_removes_access_restrictions(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['numsections' => 2]);
+        $tree = '{"op":"&","c":[{"type":"date","d":">=","t":1767225600}],"showc":[true]}';
+
+        update_section::execute((int) $course->id, 1, availability: $tree);
+        $this->assertSame($tree, $DB->get_field('course_sections', 'availability', ['course' => $course->id, 'section' => 1]));
+
+        update_section::execute((int) $course->id, 1, availability: '');
+        $this->assertNull($DB->get_field('course_sections', 'availability', ['course' => $course->id, 'section' => 1]));
+
+        $this->expectException(\moodle_exception::class);
+        update_section::execute((int) $course->id, 1, availability: '{"op":"&","c":[{"type":"nosuch"}]}');
+    }
 }

@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_mcpconnector\local\module_form;
 use local_mcpconnector\local\reject;
 
 /**
@@ -118,6 +119,21 @@ final class update_module extends external_api {
                 VALUE_DEFAULT,
                 null
             ),
+            'externalurl' => new external_value(
+                PARAM_RAW,
+                'URL-module only: new external http(s) address the resource opens',
+                VALUE_DEFAULT,
+                null
+            ),
+            'display' => new external_value(
+                PARAM_INT,
+                'URL-module only: how it opens (0 automatic, 1 embed, 3 in a new window, 5 open in the same '
+                . 'window, 6 in a pop-up; only the modes the site allows)',
+                VALUE_DEFAULT,
+                null
+            ),
+            'settings' => module_form::settings_parameter(),
+            'validate_only' => module_form::validate_only_parameter(),
         ]);
     }
 
@@ -141,6 +157,10 @@ final class update_module extends external_api {
      * @param int|null $completionpassorattemptsexhausted
      * @param int|null $completionminattempts
      * @param string|null $availability
+     * @param string|null $externalurl
+     * @param int|null $display
+     * @param string|null $settings
+     * @param bool $validateonly
      * @return array
      */
     public static function execute(
@@ -160,7 +180,11 @@ final class update_module extends external_api {
         ?int $completionstatusallscos = null,
         ?int $completionpassorattemptsexhausted = null,
         ?int $completionminattempts = null,
-        ?string $availability = null
+        ?string $availability = null,
+        ?string $externalurl = null,
+        ?int $display = null,
+        ?string $settings = null,
+        bool $validateonly = false
     ): array {
         global $CFG, $DB, $PAGE;
 
@@ -187,6 +211,10 @@ final class update_module extends external_api {
             'completionpassorattemptsexhausted' => $completionpassorattemptsexhausted,
             'completionminattempts' => $completionminattempts,
             'availability' => $availability,
+            'externalurl' => $externalurl,
+            'display' => $display,
+            'settings' => $settings,
+            'validate_only' => $validateonly,
         ] = self::validate_parameters(self::execute_parameters(), [
             'cmid' => $cmid,
             'name' => $name,
@@ -205,6 +233,10 @@ final class update_module extends external_api {
             'completionpassorattemptsexhausted' => $completionpassorattemptsexhausted,
             'completionminattempts' => $completionminattempts,
             'availability' => $availability,
+            'externalurl' => $externalurl,
+            'display' => $display,
+            'settings' => $settings,
+            'validate_only' => $validateonly,
         ]);
 
         $cm = get_coursemodule_from_id('', $cmid, 0, false, MUST_EXIST);
@@ -216,6 +248,9 @@ final class update_module extends external_api {
 
         if ($content !== null && $cm->modname !== 'page') {
             reject::because('error_contentpageonly', $cm->modname);
+        }
+        if (($externalurl !== null || $display !== null) && $cm->modname !== 'url') {
+            reject::because('error_urlonlyparams', $cm->modname);
         }
 
         $scormrules = $completionscormstatus !== null || $completionstatusallscos !== null;
@@ -259,29 +294,30 @@ final class update_module extends external_api {
             }
         }
 
+        if ($settings !== null || $validateonly || $externalurl !== null || $display !== null) {
+            return self::through_form($cm, $course, module_form::decode_settings($settings), [
+                'name' => $name === '' ? null : $name,
+                'intro' => $intro === null ? null : ['text' => $intro, 'format' => $introformat ?? FORMAT_HTML],
+                'visible' => $visible,
+                'cmidnumber' => $idnumber,
+                'completion' => $completion,
+                'page' => $content,
+                'completionview' => $completionview,
+                'completionusegrade' => $completionusegrade,
+                'completionpassgrade' => $completionpassgrade,
+                'completionexpected' => $completionexpected === null ? null : ($completionexpected ?: false),
+                'completionscormstatus' => $completionscormstatus,
+                'completionstatusallscos' => $completionstatusallscos,
+                'completionpassorattemptsexhausted' => $completionpassorattemptsexhausted,
+                'completionminattempts' => $completionminattempts,
+                'availabilityconditionsjson' => $availability === null ? null : trim($availability),
+                'externalurl' => $externalurl,
+                'display' => $display,
+            ], $validateonly);
+        }
+
         if ($availability !== null) {
-            if (empty($CFG->enableavailability)) {
-                reject::because('error_availabilitydisabled');
-            }
-            $availability = trim($availability);
-            // Accept the JSON literal null as "remove", like the empty string.
-            if ($availability === 'null') {
-                $availability = '';
-            }
-            if ($availability !== '') {
-                // Validate BEFORE handing to update_moduleinfo: a corrupt tree
-                // stored in course_modules.availability breaks the course page,
-                // and core's own failure is an opaque coding_exception.
-                $decoded = json_decode($availability);
-                if (!is_object($decoded)) {
-                    reject::because('error_availabilitynotjson');
-                }
-                try {
-                    new \core_availability\tree($decoded);
-                } catch (\Throwable $e) {
-                    reject::because('error_availabilityinvalid', $e->getMessage());
-                }
-            }
+            $availability = self::check_availability($availability);
         }
 
         $completionrules = $completionview !== null || $completionusegrade !== null
@@ -312,7 +348,7 @@ final class update_module extends external_api {
             if ($visible !== null) {
                 set_coursemodule_visible($cm->id, $visible ? 1 : 0);
             }
-            return ['success' => true, 'cmid' => $cm->id];
+            return ['success' => true, 'cmid' => $cm->id, 'changes' => [], 'warnings' => []];
         }
 
         // Full path: load the module exactly as the settings form would —
@@ -525,7 +561,88 @@ final class update_module extends external_api {
 
         update_moduleinfo($cm, $data, $course, null);
 
-        return ['success' => true, 'cmid' => $cm->id];
+        return ['success' => true, 'cmid' => $cm->id, 'changes' => [], 'warnings' => []];
+    }
+
+    /**
+     * Checks an availability tree given as a JSON string; '' and 'null' mean "no restrictions".
+     *
+     * Validated before saving: a corrupt tree stored in the database breaks
+     * the course page, and core's own failure is an opaque coding_exception.
+     *
+     * @param string $availability
+     * @return string The tree, or '' for none.
+     */
+    public static function check_availability(string $availability): string {
+        global $CFG;
+        if (empty($CFG->enableavailability)) {
+            reject::because('error_availabilitydisabled');
+        }
+        $availability = trim($availability);
+        // Accept the JSON literal null as "remove", like the empty string.
+        if ($availability === 'null' || $availability === '') {
+            return '';
+        }
+        $decoded = json_decode($availability);
+        if (!is_object($decoded)) {
+            reject::because('error_availabilitynotjson');
+        }
+        try {
+            new \core_availability\tree($decoded);
+        } catch (\Throwable $e) {
+            reject::because('error_availabilityinvalid', $e->getMessage());
+        }
+        return $availability;
+    }
+
+    /**
+     * Update through the module's own settings form.
+     *
+     * The named parameters become form settings; settings given in the JSON
+     * win. The SCORM and quiz completion shortcuts keep their meaning: they
+     * are translated to the form's own fields.
+     *
+     * @param \stdClass $cm
+     * @param \stdClass $course
+     * @param array $settings Decoded settings.
+     * @param array $named Named parameters, null when not given.
+     * @param bool $validateonly
+     * @return array
+     */
+    private static function through_form(
+        \stdClass $cm,
+        \stdClass $course,
+        array $settings,
+        array $named,
+        bool $validateonly
+    ): array {
+        $named = array_filter($named, fn($value) => $value !== null);
+        if (($named['completionexpected'] ?? null) === false) {
+            $named['completionexpected'] = null;
+        }
+        if (($named['availabilityconditionsjson'] ?? null) === 'null') {
+            $named['availabilityconditionsjson'] = '';
+        }
+        if (isset($named['completionscormstatus'])) {
+            // The form's checkboxes: completionstatusrequired[2] passed, [4] completed.
+            $status = $named['completionscormstatus'];
+            unset($named['completionscormstatus']);
+            $named['completionstatusrequired[2]'] = (int) in_array($status, ['passed', 'passedorcompleted'], true);
+            $named['completionstatusrequired[4]'] = (int) in_array($status, ['completed', 'passedorcompleted'], true);
+        }
+        if (isset($named['completionminattempts'])) {
+            $named['completionminattemptsenabled'] = (int) ($named['completionminattempts'] > 0);
+            if ($named['completionminattempts'] <= 0) {
+                unset($named['completionminattempts']);
+            }
+        }
+        $result = module_form::for_cm($cm, $course)->apply($settings + $named, $validateonly);
+        return [
+            'success' => true,
+            'cmid' => (int) $cm->id,
+            'changes' => $result['changes'],
+            'warnings' => $result['warnings'],
+        ];
     }
 
     /**
@@ -535,8 +652,11 @@ final class update_module extends external_api {
      */
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
-            'success' => new external_value(PARAM_BOOL, 'Whether the update was applied'),
+            'success' => new external_value(
+                PARAM_BOOL,
+                'Whether the update was applied (with validate_only: whether it would be)'
+            ),
             'cmid' => new external_value(PARAM_INT, 'Course module id'),
-        ]);
+        ] + module_form::result_returns());
     }
 }

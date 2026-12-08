@@ -33,7 +33,8 @@ $functions = [
     'local_mcpconnector_update_module' => [
         'classname'    => 'local_mcpconnector\external\update_module',
         'methodname'   => 'execute',
-        'description'  => 'Update an existing course module: name, intro (description), visibility, completion, idnumber.',
+        'description'  => 'Update an existing course module: name, intro (description), visibility, completion, idnumber, '
+            . 'or any field of its settings form (settings).',
         'type'         => 'write',
         'capabilities' => 'moodle/course:manageactivities',
         'ajax'         => false,
@@ -45,6 +46,65 @@ $functions = [
             . 'sensible defaults. Unlike core_courseformat_new_module it is not limited to '
             . 'quick-create modules.',
         'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_get_module_form' => [
+        'classname'    => 'local_mcpconnector\external\get_module_form',
+        'methodname'   => 'execute',
+        'description'  => 'Describe every field of an activity\'s settings form (current values or defaults), '
+            . 'normalised for create_module/update_module settings.',
+        'type'         => 'read',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_update_quiz' => [
+        'classname'    => 'local_mcpconnector\external\update_quiz',
+        'methodname'   => 'execute',
+        'description'  => 'Change a quiz\'s settings: dates, attempts, grading, readable review options and overall '
+            . 'feedback, or any field of its settings form.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_create_feedback' => [
+        'classname'    => 'local_mcpconnector\external\create_feedback',
+        'methodname'   => 'execute',
+        'description'  => 'Create a feedback activity (mod_feedback) with its settings.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_update_feedback' => [
+        'classname'    => 'local_mcpconnector\external\update_feedback',
+        'methodname'   => 'execute',
+        'description'  => 'Change a feedback activity\'s settings.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_create_coursecertificate' => [
+        'classname'    => 'local_mcpconnector\external\create_coursecertificate',
+        'methodname'   => 'execute',
+        'description'  => 'Create a course certificate (mod_coursecertificate): template, automatic sending, expiry, '
+            . 'access restrictions and completion.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities, mod/coursecertificate:addinstance',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_update_coursecertificate' => [
+        'classname'    => 'local_mcpconnector\external\update_coursecertificate',
+        'methodname'   => 'execute',
+        'description'  => 'Change a course certificate\'s settings.',
+        'type'         => 'write',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
+    'local_mcpconnector_list_certificate_templates' => [
+        'classname'    => 'local_mcpconnector\external\list_certificate_templates',
+        'methodname'   => 'execute',
+        'description'  => 'List the certificate templates a course certificate can use in a course.',
+        'type'         => 'read',
         'capabilities' => 'moodle/course:manageactivities',
         'ajax'         => false,
     ],
@@ -85,7 +145,7 @@ $functions = [
     'local_mcpconnector_update_section' => [
         'classname'    => 'local_mcpconnector\external\update_section',
         'methodname'   => 'execute',
-        'description'  => 'Update a course section\'s name, summary and/or visibility.',
+        'description'  => 'Update a course section\'s name, summary, visibility and/or access restrictions.',
         'type'         => 'write',
         'capabilities' => 'moodle/course:update',
         'ajax'         => false,
@@ -101,7 +161,8 @@ $functions = [
     'local_mcpconnector_create_quiz' => [
         'classname'    => 'local_mcpconnector\external\create_quiz',
         'methodname'   => 'execute',
-        'description'  => 'Create a quiz (mod_quiz) with its main settings configurable.',
+        'description'  => 'Create a quiz (mod_quiz) from the site defaults: main settings, readable review options and '
+            . 'overall feedback, or any field of its settings form.',
         'type'         => 'write',
         'capabilities' => 'moodle/course:manageactivities',
         'ajax'         => false,

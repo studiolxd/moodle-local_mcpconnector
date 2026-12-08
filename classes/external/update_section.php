@@ -70,6 +70,14 @@ final class update_section extends external_api {
                 null
             ),
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden', VALUE_DEFAULT, null),
+            'availability' => new external_value(
+                PARAM_RAW,
+                'Access restrictions of the whole section: Moodle availability JSON tree as a STRING, e.g. '
+                . '{"op":"&","c":[{"type":"date","d":">=","t":1767225600}],"showc":[true]}. '
+                . 'Empty string removes all restrictions',
+                VALUE_DEFAULT,
+                null
+            ),
         ]);
     }
 
@@ -82,6 +90,7 @@ final class update_section extends external_api {
      * @param string|null $summary
      * @param int|null $summaryformat
      * @param int|null $visible
+     * @param string|null $availability
      * @return array
      */
     public static function execute(
@@ -90,7 +99,8 @@ final class update_section extends external_api {
         ?string $name = null,
         ?string $summary = null,
         ?int $summaryformat = null,
-        ?int $visible = null
+        ?int $visible = null,
+        ?string $availability = null
     ): array {
         global $CFG, $DB;
 
@@ -103,6 +113,7 @@ final class update_section extends external_api {
             'summary' => $summary,
             'summaryformat' => $summaryformat,
             'visible' => $visible,
+            'availability' => $availability,
         ] = self::validate_parameters(self::execute_parameters(), [
             'courseid' => $courseid,
             'sectionnum' => $sectionnum,
@@ -110,9 +121,10 @@ final class update_section extends external_api {
             'summary' => $summary,
             'summaryformat' => $summaryformat,
             'visible' => $visible,
+            'availability' => $availability,
         ]);
 
-        if ($name === null && $summary === null && $summaryformat === null && $visible === null) {
+        if ($name === null && $summary === null && $summaryformat === null && $visible === null && $availability === null) {
             reject::because('error_sectionnothingtoupdate');
         }
 
@@ -145,6 +157,11 @@ final class update_section extends external_api {
             if ($data['visible'] !== (int) $section->visible) {
                 require_capability('moodle/course:sectionvisibility', $coursecontext);
             }
+        }
+
+        if ($availability !== null) {
+            // As the section edit page saves it: no restrictions = NULL.
+            $data['availability'] = update_module::check_availability($availability) ?: null;
         }
 
         course_update_section($course, $section, $data);

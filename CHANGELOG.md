@@ -2,6 +2,77 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.8.0 — unreleased
+
+Control of any activity's settings from the MCP. **No database change**; the
+upgrade adds the new functions to the role services.
+
+### Changed (behaviour)
+- **`local_mcpconnector_create_quiz` now starts from the site's quiz
+  defaults** (Site administration > Plugins > Activity modules > Quiz), like
+  "Add an activity" does, instead of a fixed map with every review option
+  visible. A site whose defaults hide, say, the right answer now gets quizzes
+  that hide it too; pass `review` to choose. Its existing parameters keep
+  their meaning (`timeopen`/`timeclose`/`timelimit` 0 = off).
+
+### Added
+- **Settings of any activity through its own settings form**
+  (`local\module_form`). The form behind "Settings" (`mod_form.php`) is
+  built server side, the values given are applied over the current ones (or
+  the defaults, for a new activity) exactly as a browser submits them —
+  fields disabled or hidden by the form's own rules are not sent — and the
+  module's own validation decides. If anything is invalid nothing is saved
+  and the error names each field with Moodle's message. Values are
+  normalised: dates as timestamps (null = off), durations in seconds, HTML
+  for editors, option values (or exact labels) for selects, HTTPS URLs for
+  files (downloaded with `url_file`), grades as points or negative scale ids.
+  Completion settings locked by existing completion data are unlocked as the
+  form's button does, with a warning. Tested with every module installed on
+  the development site (core and third party).
+- **`local_mcpconnector_get_module_form`** (read): every field of an
+  activity's settings form — name, label, help, type, format, valid options,
+  current value (or default), required, advanced, locked, form section and
+  the dependencies as plain sentences ("only counts if…") — for an existing
+  activity (`cmid`) or a new one (`courseid` + `modname`), optionally only
+  some `sections` or `fields`.
+- **`settings` and `validate_only` in `create_module` and `update_module`**:
+  `settings` is a JSON object in a string (`{"field": value}`), the field
+  names from `get_module_form`; `validate_only` checks with the module's form
+  and reports what would change without saving. Both return `changes`
+  (field, label, before, after) and `warnings` (settings without effect,
+  values the module adjusted…). Without them both functions work as before.
+  `update_module` also takes `externalurl` and `display` for URL resources.
+- **`local_mcpconnector_update_quiz`** and new `create_quiz` parameters:
+  readable `review` (`{ "rightanswer": { "immediately": false, "closed":
+  true }, … }` for attempt, correctness, maxmarks, marks, specificfeedback,
+  generalfeedback, rightanswer and overallfeedback; the quiz's rules are
+  enforced: attempt is always shown during the attempt, overall feedback
+  never, "closed" needs a close date, marks needs maxmarks, nothing after the
+  attempt without attempt), `overallfeedback` bands (`[{ text, mingrade }]`,
+  mingrade as a percentage), `settings` and `validate_only`. `update_quiz`
+  changes the maximum grade as the questions page does (grades and bands
+  rescaled) in the same transaction as the rest.
+- **`local_mcpconnector_create_feedback` / `update_feedback`**: anonymous,
+  multiple submissions, autonumbering, completion page, email notification,
+  analysis for respondents, open and close dates, completion on submit.
+- **`local_mcpconnector_create_coursecertificate` /
+  `update_coursecertificate`**: template (checked to be usable in the course;
+  it cannot change once certificates have been issued, as in the form),
+  automatic sending (saved with mod_coursecertificate's own API), expiry
+  (`{ type: never|date|after, date, seconds }`), access restrictions and
+  completion. **`local_mcpconnector_list_certificate_templates`** (read)
+  lists the templates the form would offer.
+- **`local_mcpconnector_update_section` takes `availability`**: access
+  restrictions of a whole section (empty string removes them).
+
+### Known limits
+- External tools (`mod_lti`) can only be added from a preconfigured or course
+  tool (Moodle no longer allows manual instances); creating one through the
+  form engine is not supported yet (not tested on update: no tool on the
+  development site).
+- Subsections are edited as course sections (`update_section`): their
+  settings page redirects there.
+
 ## 1.7.1 — 2026-12-08
 
 Hotfix. **No database change, no new function.**
