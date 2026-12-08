@@ -2,6 +2,24 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.7.1 — 2026-12-08
+
+Hotfix. **No database change, no new function.**
+
+### Fixed
+- **`local_mcpconnector_backup_course`: the upload to the presigned URL was
+  rejected** by Cloudflare R2 (`HTTP 400 InvalidArgument: Only one auth
+  mechanism allowed`). Moodle's `curl::put()` adds an
+  `Authorization: Basic anonymous…` header to every file PUT unless told
+  otherwise, so the request carried that header on top of the URL's
+  signature. The copy is now sent by `local\upload_curl`, a subclass of
+  Moodle's curl that sends the PUT through the same `request()` (SSRF guard
+  and emulated redirects unchanged) with no credentials at all: the only
+  request header is `Content-Type: application/octet-stream`. It does not
+  rely on `CURLOPT_USERPWD => false`, which only recent Moodle versions
+  honour, so it behaves the same on Moodle 4.2 to 5.3. The downloads
+  (`url_file` GETs) never sent credentials and are unchanged.
+
 ## 1.7.0 — 2026-12-08
 
 New `local_mcpconnector_create_supervideo` and

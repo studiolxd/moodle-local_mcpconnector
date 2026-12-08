@@ -206,22 +206,21 @@ final class url_file {
      * Uploads a local file to an HTTPS URL with a plain PUT (the transfer
      * bucket's presigned URLs). Same guarded Moodle curl as the downloads
      * (curl_security_helper applies). The Content-Type must match what the
-     * panel signed into the slot — application/octet-stream, its default.
+     * panel signed into the slot — application/octet-stream, its default —
+     * and it is the only header sent: no credentials, the URL's signature is
+     * the authentication (see upload_curl).
      *
      * @param string $url Presigned HTTPS PUT URL.
      * @param string $path Local file to send.
+     * @param upload_curl|null $curl The client to use (tests pass one to inspect it).
      */
-    public static function put_from_path(string $url, string $path): void {
-        global $CFG;
-        require_once($CFG->libdir . '/filelib.php');
-
+    public static function put_from_path(string $url, string $path, ?upload_curl $curl = null): void {
         if (stripos($url, 'https://') !== 0) {
             reject::because('error_httpsurlrequired', 'uploadurl');
         }
 
-        $curl = new \curl(['timeout' => 300]);
-        $curl->setHeader(['Content-Type: application/octet-stream']);
-        $response = $curl->put($url, ['file' => $path]);
+        $curl = $curl ?? new upload_curl(['timeout' => 300]);
+        $response = $curl->put_file($url, $path, ['Content-Type: application/octet-stream']);
         $info = $curl->get_info();
         $status = (int) ($info['http_code'] ?? 0);
         if ($curl->get_errno() || $status < 200 || $status >= 300) {
