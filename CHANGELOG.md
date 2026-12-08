@@ -64,12 +64,25 @@ upgrade adds the new functions to the role services.
   lists the templates the form would offer.
 - **`local_mcpconnector_update_section` takes `availability`**: access
   restrictions of a whole section (empty string removes them).
+- **External tools (`mod_lti`)**: `create_module` with modname `lti` and
+  settings `{"typeid": N}` creates the activity from that preconfigured tool,
+  as the activity chooser does (Moodle no longer creates manually configured
+  tools; without `typeid` the call is refused with that explanation);
+  `get_module_form` takes `typeid` to describe that form; `update_module`
+  edits them like any other activity. **`local_mcpconnector_list_lti_tools`**
+  (read) lists the tools a course can use — site and course tools, with the
+  course visibility and category restrictions of the activity chooser — for
+  anyone who can add activities (core's `mod_lti_get_tool_types` needs
+  `moodle/site:config` and ignores the course).
+- **Values saved earlier that the form now refuses are told apart.** A course
+  restored from an older site can carry values Moodle's own form rejects (a
+  SCORM with "minimum score" on and 0, a quiz completing on pass grade
+  without a pass grade). Saving such an activity still fails, as in the
+  browser, but each of those fields is reported as a value the call did not
+  change, with the `settings` that fixes it in the same call (e.g.
+  `{"completionscoreenabled": 0}`).
 
 ### Known limits
-- External tools (`mod_lti`) can only be added from a preconfigured or course
-  tool (Moodle no longer allows manual instances); creating one through the
-  form engine is not supported yet (not tested on update: no tool on the
-  development site).
 - Subsections are edited as course sections (`update_section`): their
   settings page redirects there.
 

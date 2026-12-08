@@ -18,11 +18,13 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\create_module;
 use local_mcpconnector\external\get_module_form;
+use local_mcpconnector\external\list_lti_tools;
 use local_mcpconnector\external\update_module;
 use local_mcpconnector\local\module_form;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(module_form::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(get_module_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(list_lti_tools::class)]
 /**
  * The settings-form engine: describe any module's form, write any field
  * through it (create_module / update_module settings), validated by the
@@ -33,6 +35,7 @@ use local_mcpconnector\local\module_form;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     \local_mcpconnector\local\module_form
  * @covers     \local_mcpconnector\external\get_module_form
+ * @covers     \local_mcpconnector\external\list_lti_tools
  */
 final class module_form_test extends \advanced_testcase {
     /**
@@ -258,6 +261,53 @@ final class module_form_test extends \advanced_testcase {
         update_module::execute(cmid: (int) $assign->cmid, settings: '[1, 2]');
     }
 
+    public function test_a_stored_value_the_form_refuses_is_reported_with_its_fix(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $scorm = $this->getDataGenerator()->create_module('scorm', [
+            'course' => $course->id,
+            'name' => 'Kept',
+            'completion' => COMPLETION_TRACKING_AUTOMATIC,
+            'completionstatusrequired' => 6,
+        ]);
+        // As restored from an older site: "minimum score" on, with 0.
+        $DB->set_field('scorm', 'completionscorerequired', 0, ['id' => $scorm->id]);
+
+        try {
+            update_module::execute(cmid: (int) $scorm->cmid, settings: json_encode(['name' => 'Renamed']));
+            $this->fail('The scorm form refuses a minimum score of 0');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_settingsinvalid', $e->errorcode);
+            $stored = get_string('error_settingstored', 'local_mcpconnector', (object) [
+                'name' => 'completionscoreenabled/completionscorerequired',
+                'message' => get_string('minimumscoregreater', 'scorm'),
+                'fix' => '{"completionscoreenabled": 0} ' . get_string('fixhint_or', 'local_mcpconnector')
+                    . ' {"completionscorerequired": <integer>}',
+            ]);
+            $this->assertStringContainsString($stored, $e->getMessage());
+        }
+        $this->assertSame('Kept', $DB->get_field('scorm', 'name', ['id' => $scorm->id]));
+
+        // A field the call changes is reported plainly.
+        try {
+            update_module::execute(cmid: (int) $scorm->cmid, settings: json_encode(['completionscorerequired' => 0]));
+            $this->fail('Still refused');
+        } catch (\moodle_exception $e) {
+            $this->assertStringNotContainsString('settings {', $e->getMessage());
+        }
+
+        // The suggested fix, in the same call, saves.
+        $result = update_module::execute(
+            cmid: (int) $scorm->cmid,
+            settings: json_encode(['name' => 'Renamed', 'completionscoreenabled' => 0])
+        );
+        $this->assertTrue($result['success']);
+        $this->assertSame('Renamed', $DB->get_field('scorm', 'name', ['id' => $scorm->id]));
+        $this->assertNull($DB->get_field('scorm', 'completionscorerequired', ['id' => $scorm->id]));
+    }
+
     public function test_a_setting_without_effect_is_reported(): void {
         $this->resetAfterTest();
         $this->setAdminUser();
@@ -340,6 +390,61 @@ final class module_form_test extends \advanced_testcase {
         $noop = module_form::for_cm($cm, $course)->apply([]);
         $this->assertSame([], $noop['changes']);
         $this->assertSame([], $noop['warnings']);
+    }
+
+    public function test_external_tools_are_created_from_a_preconfigured_tool(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/mod/lti/locallib.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $typeid = lti_add_type(
+            (object) [
+                'state' => LTI_TOOL_STATE_CONFIGURED,
+                'course' => $course->id,
+                'coursevisible' => LTI_COURSEVISIBLE_ACTIVITYCHOOSER,
+            ],
+            (object) [
+                'lti_typename' => 'Course tool',
+                'lti_toolurl' => 'https://lti.example.com/launch',
+                'lti_ltiversion' => LTI_VERSION_1,
+                'lti_coursevisible' => LTI_COURSEVISIBLE_ACTIVITYCHOOSER,
+                'lti_launchcontainer' => LTI_LAUNCH_CONTAINER_DEFAULT,
+            ]
+        );
+
+        $tools = list_lti_tools::execute((int) $course->id);
+        $tools = list_lti_tools::clean_returnvalue(list_lti_tools::execute_returns(), $tools);
+        $this->assertSame([$typeid], array_column($tools['tools'], 'typeid'));
+        $this->assertFalse($tools['tools'][0]['sitetool']);
+
+        try {
+            create_module::execute(courseid: (int) $course->id, modname: 'lti', sectionnum: 1, name: 'Manual');
+            $this->fail('Moodle no longer creates manually configured tools');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_ltineedstool', $e->errorcode);
+        }
+
+        $form = get_module_form::execute(courseid: (int) $course->id, modname: 'lti', typeid: $typeid);
+        $this->assertContains('instructorcustomparameters', array_column($form['fields'], 'name'));
+
+        $created = create_module::execute(
+            courseid: (int) $course->id,
+            modname: 'lti',
+            sectionnum: 1,
+            name: 'Tool',
+            settings: json_encode(['typeid' => $typeid, 'instructorcustomparameters' => 'lang=es'])
+        );
+        $lti = $DB->get_record('lti', ['id' => $created['instanceid']], '*', MUST_EXIST);
+        $this->assertSame($typeid, (int) $lti->typeid);
+        $this->assertSame('lang=es', $lti->instructorcustomparameters);
+
+        $updated = update_module::execute(
+            cmid: $created['cmid'],
+            settings: json_encode(['instructorcustomparameters' => 'lang=en'])
+        );
+        $this->assertSame(['instructorcustomparameters'], array_column($updated['changes'], 'name'));
+        $this->assertSame('lang=en', $DB->get_field('lti', 'instructorcustomparameters', ['id' => $lti->id]));
     }
 
     public function test_subsections_are_edited_as_sections(): void {

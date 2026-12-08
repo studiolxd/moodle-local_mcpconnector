@@ -108,6 +108,14 @@ $functions = [
         'capabilities' => 'moodle/course:manageactivities',
         'ajax'         => false,
     ],
+    'local_mcpconnector_list_lti_tools' => [
+        'classname'    => 'local_mcpconnector\external\list_lti_tools',
+        'methodname'   => 'execute',
+        'description'  => 'List the external tools (LTI) a course can use, with the typeid to create one.',
+        'type'         => 'read',
+        'capabilities' => 'moodle/course:manageactivities',
+        'ajax'         => false,
+    ],
     'local_mcpconnector_create_scorm' => [
         'classname'    => 'local_mcpconnector\external\create_scorm',
         'methodname'   => 'execute',

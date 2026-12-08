@@ -73,6 +73,14 @@ final class module_form {
         'availability' => 'availabilityconditionsjson',
     ];
 
+    /**
+     * Settings that, for a NEW activity, are parameters of the settings page
+     * rather than form fields: the page reads them while building the form.
+     * External tools are created from a preconfigured tool (typeid, from the
+     * activity chooser); Moodle refuses the form without it.
+     */
+    public const PAGE_PARAMS = ['lti' => ['typeid']];
+
     /** @var \stdClass The course. */
     private \stdClass $course;
 
@@ -197,6 +205,34 @@ final class module_form {
     }
 
     /**
+     * Moves the page parameters of a new activity (PAGE_PARAMS) out of the
+     * settings and into the request the form is built from.
+     *
+     * @param array $settings
+     * @return array The settings without them.
+     */
+    public function take_page_params(array $settings): array {
+        if ($this->cm) {
+            return $settings;
+        }
+        $params = [];
+        foreach (self::PAGE_PARAMS[$this->modname] ?? [] as $name) {
+            if (array_key_exists($name, $settings)) {
+                $value = $settings[$name];
+                if (!is_int($value) && !(is_string($value) && ctype_digit($value))) {
+                    reject::because('error_settingvalue', (object) ['name' => $name, 'reason' => 'must be an integer id']);
+                }
+                $params[$name] = (int) $value;
+                unset($settings[$name]);
+            }
+        }
+        if ($params && array_diff_assoc($params, $this->extrapost)) {
+            $this->set_request_params($params + $this->extrapost);
+        }
+        return $settings;
+    }
+
+    /**
      * Module name.
      *
      * @return string
@@ -305,11 +341,13 @@ final class module_form {
         global $CFG, $COURSE, $DB;
         require_once($CFG->dirroot . '/course/modlib.php');
 
+        $settings = $this->take_page_params($settings);
         $this->load();
         $before = $this->values_of($this->submission);
         $submission = $this->submission;
         $warnings = [];
         $requested = [];
+        $touched = [];
         $unlock = false;
 
         foreach ($settings as $key => $value) {
@@ -325,6 +363,9 @@ final class module_form {
                     ]);
                 }
                 $submission[$key] = $value === null ? '' : (string) $value;
+                if (isset($this->owners[$key])) {
+                    $touched[$this->owners[$key]] = true;
+                }
                 continue;
             }
             $field = $this->fields[$name];
@@ -394,7 +435,7 @@ final class module_form {
             $form = $this->build($post);
             $fromform = $form->get_data();
             if ($fromform === null) {
-                $this->reject_invalid($form);
+                $this->reject_invalid($form, $requested + $touched, $wanted);
             }
             if ($validateonly) {
                 return [
@@ -1647,17 +1688,43 @@ final class module_form {
     }
 
     /**
-     * Rejects with every validation error the form reported, per field.
+     * Rejects with every validation error the form reported, per field;
+     * the fields the call did not touch are reported as stored values, with
+     * the settings that would fix them.
      *
      * @param \moodleform $form
+     * @param array $touched Field names the call set (name => true).
+     * @param array $values Normalised values that were submitted.
      */
-    private function reject_invalid(\moodleform $form): void {
+    private function reject_invalid(\moodleform $form, array $touched, array $values): void {
         $qf = \Closure::bind(fn() => $this->_form, $form, \moodleform::class)();
         $errors = [];
         foreach ($qf->_errors as $element => $message) {
-            $name = $this->owners[$element]
-                ?? (isset($this->groups[$element]) ? implode('/', $this->groups[$element]) : $element);
-            $errors[] = $name . ': ' . self::text((string) $message);
+            if (isset($this->owners[$element])) {
+                $names = [$this->owners[$element]];
+            } else if (isset($this->groups[$element])) {
+                $names = $this->groups[$element];
+            } else {
+                $names = [(string) $element];
+            }
+            $message = self::text((string) $message);
+            $name = implode('/', $names);
+            $known = array_values(array_filter($names, fn($n) => isset($this->fields[$n])));
+            if ($known && !array_intersect_key(array_flip($known), $touched)) {
+                // A value saved earlier (often restored from an older site)
+                // that the form refuses now: say so, and how to fix it in the
+                // same call, or the caller blames the field it did change.
+                $errors[] = get_string('error_settingstored', 'local_mcpconnector', (object) [
+                    'name' => $name,
+                    'message' => $message,
+                    'fix' => implode(
+                        ' ' . get_string('fixhint_or', 'local_mcpconnector') . ' ',
+                        array_map(fn($n) => $this->fix_hint($n, $values[$n] ?? null), $known)
+                    ),
+                ]);
+                continue;
+            }
+            $errors[] = $name . ': ' . $message;
         }
         if (!$errors) {
             $errors[] = 'the form did not accept the submission';
@@ -1666,6 +1733,58 @@ final class module_form {
             'modname' => $this->modname,
             'errors' => implode('; ', array_unique($errors)),
         ]);
+    }
+
+    /**
+     * An option value as JSON would carry it (numbers as numbers).
+     *
+     * @param array $field
+     * @param string $value
+     * @return int|string
+     */
+    private static function typed_option(array $field, $value) {
+        return is_numeric($value) && (string) (int) $value === (string) $value ? (int) $value : (string) $value;
+    }
+
+    /**
+     * A settings snippet that changes a field away from its current value.
+     *
+     * @param string $name
+     * @param mixed $current Normalised current value.
+     * @return string
+     */
+    private function fix_hint(string $name, $current): string {
+        $field = $this->fields[$name];
+        switch ($field['kind']) {
+            case 'boolean':
+                $value = empty($current) ? '1' : '0';
+                break;
+            case 'select':
+                $others = array_values(array_filter(
+                    array_column($field['alloptions'], 'value'),
+                    fn($v) => (string) $v !== (string) $current
+                ));
+                $value = count($others) === 1
+                    ? json_encode(self::typed_option($field, $others[0]))
+                    : '<one of ' . implode(', ', array_slice($others, 0, 10)) . '>';
+                break;
+            case 'int':
+                $value = '<integer>';
+                break;
+            case 'float':
+                $value = '<number>';
+                break;
+            case 'date':
+            case 'datetime':
+                $value = '<timestamp or null>';
+                break;
+            case 'duration':
+                $value = '<seconds or null>';
+                break;
+            default:
+                $value = '<' . $this->format_hint($field) . '>';
+        }
+        return '{"' . $name . '": ' . $value . '}';
     }
 
     /**

@@ -87,6 +87,13 @@ final class get_module_form extends external_api {
                 VALUE_DEFAULT,
                 true
             ),
+            'typeid' => new external_value(
+                PARAM_INT,
+                'New External tool (lti) only: the preconfigured tool, from local_mcpconnector_list_lti_tools '
+                . '(Moodle builds the form for that tool)',
+                VALUE_DEFAULT,
+                0
+            ),
         ]);
     }
 
@@ -100,6 +107,7 @@ final class get_module_form extends external_api {
      * @param array $sections
      * @param array $fields
      * @param bool $includehelp
+     * @param int $typeid
      * @return array
      */
     public static function execute(
@@ -109,7 +117,8 @@ final class get_module_form extends external_api {
         int $sectionnum = 0,
         array $sections = [],
         array $fields = [],
-        bool $includehelp = true
+        bool $includehelp = true,
+        int $typeid = 0
     ): array {
         global $DB;
 
@@ -121,6 +130,7 @@ final class get_module_form extends external_api {
             'sections' => $sections,
             'fields' => $fields,
             'includehelp' => $includehelp,
+            'typeid' => $typeid,
         ] = self::validate_parameters(self::execute_parameters(), [
             'cmid' => $cmid,
             'courseid' => $courseid,
@@ -129,6 +139,7 @@ final class get_module_form extends external_api {
             'sections' => $sections,
             'fields' => $fields,
             'includehelp' => $includehelp,
+            'typeid' => $typeid,
         ]);
 
         if ($cmid > 0) {
@@ -148,6 +159,9 @@ final class get_module_form extends external_api {
             self::validate_context(\context_course::instance($course->id));
             create_module::require_can_add($course, $modname, $sectionnum);
             $form = module_form::for_new($course, $modname, $sectionnum);
+            if ($typeid) {
+                $form->take_page_params(['typeid' => $typeid]);
+            }
             $cm = null;
         }
 

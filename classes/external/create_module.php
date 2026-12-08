@@ -223,6 +223,12 @@ class create_module extends external_api {
             reject::because('error_contentpageonly', $modname);
         }
 
+        if ($modname === 'lti' && !array_key_exists('typeid', module_form::decode_settings($settings))) {
+            // Moodle no longer creates manually configured tools: an External
+            // tool activity comes from a preconfigured tool.
+            reject::because('error_ltineedstool');
+        }
+
         if ($settings !== null || $validateonly) {
             $values = module_form::decode_settings($settings);
             $legacy = ['name' => $name, 'visible' => $visible];
