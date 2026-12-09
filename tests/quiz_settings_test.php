@@ -131,6 +131,7 @@ final class quiz_settings_test extends \advanced_testcase {
      *
      * @param array $review
      * @param string $name
+     * @dataProvider broken_rules
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('broken_rules')]
     public function test_review_rules_are_enforced(array $review, string $name): void {

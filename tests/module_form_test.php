@@ -476,6 +476,7 @@ final class module_form_test extends \advanced_testcase {
      * Every core module: create through the form, rename through the form, and a no-op save.
      *
      * @param string $modname
+     * @dataProvider core_modules
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('core_modules')]
     public function test_every_core_module_round_trips(string $modname): void {

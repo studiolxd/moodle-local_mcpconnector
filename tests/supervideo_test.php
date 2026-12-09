@@ -333,6 +333,7 @@ final class supervideo_test extends \advanced_testcase {
      *
      * @param array $case
      * @param string $errorcode
+     * @dataProvider create_rejections_provider
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('create_rejections_provider')]
     public function test_create_rejections(array $case, string $errorcode): void {
