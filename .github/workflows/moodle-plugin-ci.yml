@@ -32,20 +32,14 @@ jobs:
 
     strategy:
       fail-fast: false
-      # The two ends of version.php's $plugin->supported = [402, 503], each on a
-      # PHP version that release actually supports (4.2 predates PHP 8.3; 5.3
-      # requires 8.3+), against both database engines, plus 5.2 (the previous
-      # stable) and 5.3 on PHP 8.4. MariaDB 11.4 is the minimum 5.3 accepts.
-      #
-      # 4.2 runs on ubuntu-22.04 for its PCRE2: the regex in core's
-      # backup/util/xml/xml_writer.class.php is rejected by the newer PCRE2 on
-      # ubuntu-24.04, which breaks Moodle's own backup before our code is
-      # reached. Later branches rewrote it, but 4.2 is out of support and will
-      # not get the backport.
+      # The two ends of version.php's $plugin->supported = [405, 503], each on a
+      # PHP version that release actually supports (4.5 predates PHP 8.4; 5.3
+      # requires 8.3+), against both database engines, plus 5.1 and 5.2 (the
+      # client sites and the previous stable) and 5.3 on PHP 8.4. MariaDB 11.4
+      # is the minimum 5.3 accepts.
       matrix:
         include:
-          - {moodle-branch: 'MOODLE_402_STABLE', php: '8.1', database: pgsql, runner: ubuntu-22.04}
-          - {moodle-branch: 'MOODLE_402_STABLE', php: '8.1', database: mariadb, runner: ubuntu-22.04}
+          - {moodle-branch: 'MOODLE_405_STABLE', php: '8.1', database: pgsql, runner: ubuntu-24.04}
           - {moodle-branch: 'MOODLE_405_STABLE', php: '8.1', database: mariadb, runner: ubuntu-24.04}
           - {moodle-branch: 'MOODLE_501_STABLE', php: '8.2', database: pgsql, runner: ubuntu-24.04}
           - {moodle-branch: 'MOODLE_502_STABLE', php: '8.3', database: pgsql, runner: ubuntu-24.04}

@@ -2,6 +2,23 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.8.1 — 2026-12-09
+
+Supported versions: **Moodle 4.5 to 5.3** (4.2–4.4 are out of support; 1.8.0
+declared 4.2 but failed there). Fixes found by running CI on 4.5, 5.1 and on
+PostgreSQL:
+
+- Creating, editing and copying activities called a Moodle 5.0 API
+  (`course_modinfo::is_mod_type_visible_on_course`) without checking for it:
+  a fatal error on 4.5.
+- `copy_module` into another section failed on Moodle 5.0 and 5.1
+  (`moveto_module()` needs the module name there).
+- On PostgreSQL, forms with a file picker left empty (e.g. `create_badge`
+  without an image) failed with a database error instead of the form's own
+  message.
+- Tests: rollback checks run outside PHPUnit's per-test transaction on
+  PostgreSQL; coverage metadata readable by the 4.5 code checker.
+
 ## 1.8.0 — 2026-12-09
 
 Control of any activity's settings — and of the content of quizzes, lessons,

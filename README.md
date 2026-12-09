@@ -233,22 +233,15 @@ services, Moodle versions) is in [docs/1.8.0-functions.md](docs/1.8.0-functions.
 
 ## Moodle versions
 
-Moodle 4.2 to 5.3. Some behaviour depends on the version:
+Moodle 4.5 to 5.3 (up to 1.8.0 it declared 4.2, but 4.2–4.4 are out of
+support and were never fully verified). Notes:
 
-- **Quiz review "max marks"** (`review.maxmarks` in `create_quiz` /
-  `update_quiz`): Moodle 4.3+. On 4.2 it is refused, and "marks" shows the
-  mark and its maximum together.
-- **Course welcome message** (`welcome` in `enrol_users`): Moodle 4.4+, where
-  enrolling sends it through the `after_user_enrolled` hook. On 4.2 and 4.3
-  enrolling this way sends no welcome message, so `welcome` has no effect.
-- **Subsections** (mod_subsection): Moodle 4.5+. They are edited as sections
+- **Subsections** (mod_subsection) are edited as sections
   (`update_section`); `get_module_form` and `update_module` with `settings`
   refuse them.
-- **Badges on Moodle 4.2–4.4**: `create_badge` and `update_badge` save as
-  Moodle's own badge pages did in those versions (`badge::create_badge()` and
-  `badge::update()` exist from 4.5).
-- **External tools** (`list_lti_tools`): the per-course visibility and
-  category restrictions apply from Moodle 4.3.
+- **Question banks** (`import_questions`, `list_question_banks`,
+  `add_random_questions`) use the Moodle 5.0 question bank model and are
+  refused on 4.5.
 - `create_coursecertificate`, `update_coursecertificate` and
   `list_certificate_templates` need mod_coursecertificate and tool_certificate;
   `create_supervideo` / `update_supervideo` need mod_supervideo 3.4.2+.
