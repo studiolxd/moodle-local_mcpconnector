@@ -24,9 +24,9 @@ use local_mcpconnector\external\create_module;
  * create_feedback, update_feedback, create_coursecertificate... only turn
  * their named parameters into form settings; this does the rest the same
  * way for all of them: the permission checks of the settings page, the
- * settings JSON on top (it wins), validation by the module's own form, the
- * save, and an optional extra step in the same transaction for what the
- * form does not hold (it runs only when the form saved).
+ * settings JSON on top (it wins), validation by the module's own form and
+ * the save. What a module's form does not hold (mod_coursecertificate's
+ * automatic sending) is saved by module_form itself, as for any caller.
  *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>
@@ -45,7 +45,6 @@ final class activity_settings {
      * @param array $named Settings from named parameters: null = not given, self::OFF = null (a date off).
      * @param string|null $json The settings parameter.
      * @param bool $validateonly
-     * @param callable|null $after fn(int $cmid, int $instanceid): array of extra changes, run after saving.
      * @return array{cmid: int, instanceid: int, changes: array, warnings: array}
      */
     public static function create(
@@ -54,12 +53,11 @@ final class activity_settings {
         int $sectionnum,
         array $named,
         ?string $json,
-        bool $validateonly,
-        ?callable $after = null
+        bool $validateonly
     ): array {
         create_module::require_can_add($course, $modname, $sectionnum);
         $form = module_form::for_new($course, $modname, $sectionnum);
-        return self::save($form, $named, $json, $validateonly, $after);
+        return self::save($form, $named, $json, $validateonly);
     }
 
     /**
@@ -70,7 +68,6 @@ final class activity_settings {
      * @param array $named Settings from named parameters: null = not given, self::OFF = null (a date off).
      * @param string|null $json The settings parameter.
      * @param bool $validateonly
-     * @param callable|null $after fn(int $cmid, int $instanceid): array of extra changes, run after saving.
      * @return array{cmid: int, instanceid: int, changes: array, warnings: array}
      */
     public static function update(
@@ -78,12 +75,11 @@ final class activity_settings {
         \stdClass $course,
         array $named,
         ?string $json,
-        bool $validateonly,
-        ?callable $after = null
+        bool $validateonly
     ): array {
         require_capability('moodle/course:manageactivities', \context_module::instance($cm->id));
         $form = module_form::for_cm($cm, $course);
-        return self::save($form, $named, $json, $validateonly, $after);
+        return self::save($form, $named, $json, $validateonly);
     }
 
     /**
@@ -108,25 +104,11 @@ final class activity_settings {
      * @param array $named
      * @param string|null $json
      * @param bool $validateonly
-     * @param callable|null $after
      * @return array
      */
-    private static function save(module_form $form, array $named, ?string $json, bool $validateonly, ?callable $after): array {
-        global $DB;
-
+    private static function save(module_form $form, array $named, ?string $json, bool $validateonly): array {
         $settings = module_form::decode_settings($json) + self::finish($named);
-        if ($validateonly || $after === null) {
-            return $form->apply($settings, $validateonly);
-        }
-        $transaction = $DB->start_delegated_transaction();
-        try {
-            $result = $form->apply($settings);
-            $result['changes'] = array_merge($result['changes'], $after($result['cmid'], $result['instanceid']));
-            $transaction->allow_commit();
-        } catch (\Throwable $e) {
-            $transaction->rollback($e);
-        }
-        return $result;
+        return $form->apply($settings, $validateonly);
     }
 
     /**

@@ -165,7 +165,9 @@ final class create_coursecertificate extends external_api {
     }
 
     /**
-     * Saves automaticsend through mod_coursecertificate's own API (it is not in the form).
+     * Saves automaticsend through mod_coursecertificate's own API (it is not
+     * in the form). module_form calls it when settings, or the automaticsend
+     * parameter, give it.
      *
      * @param int $instanceid
      * @param bool|null $automaticsend
@@ -193,8 +195,8 @@ final class create_coursecertificate extends external_api {
         return [[
             'name' => 'automaticsend',
             'label' => get_string('field_automaticsend', 'local_mcpconnector'),
-            'before' => json_encode($before),
-            'after' => json_encode($automaticsend),
+            'before' => json_encode((int) $before),
+            'after' => json_encode((int) $automaticsend),
         ]];
     }
 
@@ -228,7 +230,7 @@ final class create_coursecertificate extends external_api {
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden', VALUE_DEFAULT, 1),
         ] + self::certificate_parameters() + [
             'settings' => module_form::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the course certificate\'s own settings form'),
         ]);
     }
 
@@ -292,16 +294,16 @@ final class create_coursecertificate extends external_api {
             'name' => $params['name'],
             'intro' => $params['intro'] === '' ? null : $params['intro'],
             'visible' => $params['visible'],
+            // Not a form field: module_form saves it with mod_coursecertificate's API.
+            'automaticsend' => $params['automaticsend'],
         ] + self::certificate_settings($params, $context);
-        $automatic = $params['automaticsend'];
         return activity_settings::create(
             $course,
             'coursecertificate',
             $params['sectionnum'],
             $named,
             $params['settings'],
-            $params['validate_only'],
-            fn(int $cmid, int $instanceid) => self::save_automaticsend($instanceid, $automatic)
+            $params['validate_only']
         );
     }
 

@@ -237,6 +237,35 @@ final class services {
      * @return int Number of service functions added.
      */
     public static function add_missing_plugin_functions(): int {
+        return self::add_missing(
+            fn(string $functionname): bool => strpos($functionname, 'local_mcpconnector_') === 0
+        );
+    }
+
+    /**
+     * Adds to every plugin service the given functions, of any component, where
+     * its definition lists them and the service lacks them. For the upgrade
+     * step of a release whose definitions gained functions of core or of other
+     * plugins: same rules as self::add_missing_plugin_functions() — additive
+     * only, and only functions this Moodle knows, so a function of a later
+     * Moodle or of a plugin that is not installed is skipped, not an error.
+     *
+     * @param string[] $functionnames
+     * @return int Number of service functions added.
+     */
+    public static function add_missing_functions(array $functionnames): int {
+        $wanted = array_flip($functionnames);
+        return self::add_missing(fn(string $functionname): bool => isset($wanted[$functionname]));
+    }
+
+    /**
+     * Adds to every plugin service the functions of its definition that pass
+     * $filter, that the service lacks and that this Moodle knows.
+     *
+     * @param callable $filter fn(string $functionname): bool
+     * @return int Number of service functions added.
+     */
+    private static function add_missing(callable $filter): int {
         global $DB;
 
         $added = 0;
@@ -253,7 +282,7 @@ final class services {
                 'functionname,id'
             );
             foreach ($definition['functions'] as $functionname) {
-                if (strpos($functionname, 'local_mcpconnector_') !== 0 || isset($current[$functionname])) {
+                if (isset($current[$functionname]) || !$filter($functionname)) {
                     continue;
                 }
                 // Only functions this Moodle knows, as in self::set_functions().

@@ -52,7 +52,7 @@ final class update_quiz extends external_api {
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden (omit to keep)', VALUE_DEFAULT, null),
         ] + quiz_settings::parameters() + [
             'settings' => module_form::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the quiz\'s own settings form'),
         ]);
     }
 

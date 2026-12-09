@@ -68,7 +68,7 @@ final class set_badge_criteria extends external_api {
                 VALUE_DEFAULT,
                 ''
             ),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the criterion\'s own form (badge criteria page)'),
         ]);
     }
 

@@ -42,7 +42,7 @@ final class configure_block extends external_api {
         return new external_function_parameters([
             'blockinstanceid' => new external_value(PARAM_INT, 'Block instance id (core_block_get_course_blocks)'),
             'settings' => add_block::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the block\'s own configuration form'),
         ]);
     }
 

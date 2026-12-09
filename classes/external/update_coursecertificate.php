@@ -49,7 +49,7 @@ final class update_coursecertificate extends external_api {
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden (omit to keep)', VALUE_DEFAULT, null),
         ] + create_coursecertificate::certificate_parameters() + [
             'settings' => module_form::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the course certificate\'s own settings form'),
         ]);
     }
 
@@ -111,24 +111,16 @@ final class update_coursecertificate extends external_api {
             'name' => $params['name'],
             'intro' => $params['intro'],
             'visible' => $params['visible'],
+            // Not a form field: module_form saves it with mod_coursecertificate's API.
+            'automaticsend' => $params['automaticsend'],
         ] + create_coursecertificate::certificate_settings($params, \context_course::instance($course->id), $current);
-        $automatic = $params['automaticsend'];
         $result = activity_settings::update(
             $cm,
             $course,
             $named,
             $params['settings'],
-            $params['validate_only'],
-            fn(int $cmid, int $instanceid) => create_coursecertificate::save_automaticsend($instanceid, $automatic)
+            $params['validate_only']
         );
-        if ($params['validate_only'] && $automatic !== null && (bool) $current->automaticsend !== $automatic) {
-            $result['changes'][] = [
-                'name' => 'automaticsend',
-                'label' => get_string('field_automaticsend', 'local_mcpconnector'),
-                'before' => json_encode((bool) $current->automaticsend),
-                'after' => json_encode($automatic),
-            ];
-        }
 
         return [
             'success' => true,

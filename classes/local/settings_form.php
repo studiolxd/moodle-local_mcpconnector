@@ -167,11 +167,32 @@ abstract class settings_form {
      * @param string $name
      */
     private function unknown(string $name): void {
+        $reason = $this->missing_reason($name);
+        if ($reason !== null) {
+            reject::because('error_settingunavailable', (object) [
+                'name' => $name,
+                'modname' => $this->label(),
+                'reason' => $reason,
+            ]);
+        }
         reject::because('error_settingunknown', (object) [
             'name' => $name,
             'modname' => $this->label(),
             'lister' => $this->lister(),
         ]);
+    }
+
+    /**
+     * Why the form lacks a field it does have under other conditions: a
+     * feature turned off in the course or on the site, a capability the user
+     * lacks… The form leaves the field out, so without this the caller only
+     * learns that it does not exist.
+     *
+     * @param string $name A settings key the form does not have.
+     * @return string|null The reason and how to change it, or null if none is known.
+     */
+    protected function missing_reason(string $name): ?string {
+        return null;
     }
 
     /**
@@ -1768,7 +1789,7 @@ abstract class settings_form {
      * @param mixed $value
      * @return bool
      */
-    private static function boolean(string $name, $value): bool {
+    protected static function boolean(string $name, $value): bool {
         if (is_bool($value) || $value === null) {
             return (bool) $value;
         }

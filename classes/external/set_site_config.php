@@ -48,7 +48,7 @@ final class set_site_config extends external_api {
                 . 'types and choices from local_mcpconnector_get_site_config. Values: checkboxes true/false; '
                 . 'durations in seconds; times "HH:MM"; multiple choices a list of values; the rest as text.'
             ),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the settings\' own validation in Site administration'),
         ]);
     }
 

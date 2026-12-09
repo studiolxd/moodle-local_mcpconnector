@@ -133,7 +133,7 @@ final class update_module extends external_api {
                 null
             ),
             'settings' => module_form::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the activity\'s own settings form'),
         ]);
     }
 

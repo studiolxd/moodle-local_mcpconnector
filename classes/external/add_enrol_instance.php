@@ -42,7 +42,7 @@ final class add_enrol_instance extends external_api {
             'courseid' => new external_value(PARAM_INT, 'Course id'),
             'enrol' => new external_value(PARAM_PLUGIN, 'Plugin: self, guest, cohort, meta, manual, fee…'),
             'settings' => self::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the enrolment method\'s own settings form'),
         ]);
     }
 

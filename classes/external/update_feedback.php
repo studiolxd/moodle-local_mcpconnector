@@ -48,7 +48,7 @@ final class update_feedback extends external_api {
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden (omit to keep)', VALUE_DEFAULT, null),
         ] + create_feedback::feedback_parameters() + [
             'settings' => module_form::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the feedback\'s own settings form'),
         ]);
     }
 

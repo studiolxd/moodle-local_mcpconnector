@@ -42,7 +42,7 @@ final class update_badge extends external_api {
         return new external_function_parameters([
             'badgeid' => new external_value(PARAM_INT, 'Badge id'),
             'settings' => create_badge::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the badge\'s own settings form'),
         ]);
     }
 

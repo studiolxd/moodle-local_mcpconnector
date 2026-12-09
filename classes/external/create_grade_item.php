@@ -41,7 +41,7 @@ final class create_grade_item extends external_api {
         return new external_function_parameters([
             'courseid' => new external_value(PARAM_INT, 'Course id'),
             'settings' => self::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the grade item\'s own form (gradebook setup)'),
         ]);
     }
 

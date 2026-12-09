@@ -9,8 +9,9 @@ feedbacks, databases, folders and books, of a course's blocks, recycle
 bins, image, reset, enrolment methods, enrolments, permission overrides,
 badges and grade items, and of the site settings — from the MCP. **No
 database change**; the upgrade adds the new functions to the role services
-(the site settings only to the administrator's). 64 new functions and 5
-changed ones; the full reference (parameters, returns, services, Moodle
+(the site settings only to the administrator's), and nine functions of
+Moodle core and mod_customcert that the services lacked. 64 new functions
+and 5 changed ones; the full reference (parameters, returns, services, Moodle
 versions) is in `docs/1.8.0-functions.md`.
 
 ### Changed (behaviour)
@@ -227,6 +228,42 @@ versions) is in `docs/1.8.0-functions.md`.
   logs the change; all or nothing; `validate_only`). Only settings of Site
   administration's pages are read or written — never anything else — and
   never one forced in config.php.
+
+- **Role services: functions of core and of other plugins.** Assignment
+  overrides (`mod_assign_get_overrides`, `save_overrides`,
+  `delete_overrides`; Moodle 5.3) in the administrator, manager and editing
+  teacher services; mod_customcert's `list_issues` (administrator and
+  manager), `delete_issue`, `get_element_html` and `save_element`
+  (administrator, manager and editing teacher), when it is installed; forum
+  read state (`mod_forum_mark_posts_read`, Moodle 5.0, and
+  `mod_forum_set_read_state`, 5.3) in all six; and
+  `local_mcpconnector_get_grade_categories` (read-only,
+  `moodle/grade:viewall`) in the non-editing teacher's too. A service only
+  gets the functions the Moodle knows, so on older Moodles or without
+  mod_customcert they are skipped. The upgrade adds them to existing services
+  only where each definition lists them, and removes nothing the
+  administrator changed (`services::add_missing_functions()`).
+- **A field the form leaves out for a known reason says so.** A completion
+  setting (`completionsubmit`, `completionview`…) in a course without
+  completion tracking used to be refused as an unknown field
+  (`error_settingunknown`). Now it is refused with
+  `error_settingunavailable`: completion tracking is disabled in this course,
+  and how to turn it on (`core_course_update_courses` with `enablecompletion`
+  1, or the course settings), or on the site (`set_site_config`
+  `{"enablecompletion": true}`). The same for access restrictions, tags,
+  outcomes, course content download and competencies turned off on the site,
+  and the forced language without its capability — in `settings` and in
+  `get_module_form`'s `fields`.
+- **`automaticsend` of a course certificate is a setting like the form's.**
+  `get_module_form` lists it (section `general`, boolean) and `settings` of
+  `create_module`, `update_module`, `create_coursecertificate` and
+  `update_coursecertificate` takes it, with `validate_only`; it is saved with
+  mod_coursecertificate's own function in the same transaction as the form.
+  Given in `settings` and as a parameter, `settings` wins.
+- **`validate_only` names each function's own form**: the activity's, the
+  quiz's, the block's configuration form, the enrolment method's, the
+  badge's, the criterion's, the grade item's, the course reset form, the site
+  settings' validation — no longer "the activity's own form" everywhere.
 
 ### Moodle versions
 - Quiz review "max marks" (`review.maxmarks`): Moodle 4.3+. On 4.2 it is

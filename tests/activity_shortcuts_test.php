@@ -18,9 +18,12 @@ namespace local_mcpconnector;
 
 use local_mcpconnector\external\create_coursecertificate;
 use local_mcpconnector\external\create_feedback;
+use local_mcpconnector\external\create_module;
+use local_mcpconnector\external\get_module_form;
 use local_mcpconnector\external\list_certificate_templates;
 use local_mcpconnector\external\update_coursecertificate;
 use local_mcpconnector\external\update_feedback;
+use local_mcpconnector\external\update_module;
 use local_mcpconnector\local\activity_settings;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(create_feedback::class)]
@@ -160,6 +163,64 @@ final class activity_shortcuts_test extends \advanced_testcase {
         $this->assertSame($expires, (int) $record->expirydateoffset);
         $this->assertNull($DB->get_field('course_modules', 'availability', ['id' => $created['cmid']]));
         $this->assertContains('automaticsend', array_column($updated['changes'], 'name'));
+    }
+
+    public function test_automatic_sending_is_a_setting_of_the_certificate_form(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->require_certificates();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $template = $this->getDataGenerator()->get_plugin_generator('tool_certificate')->create_template(['name' => 'Diploma']);
+
+        // A new certificate: described with its default.
+        $form = get_module_form::execute(courseid: (int) $course->id, modname: 'coursecertificate', sectionnum: 1);
+        $field = array_values(array_filter($form['fields'], fn($field) => $field['name'] === 'automaticsend'))[0] ?? null;
+        $this->assertNotNull($field);
+        $this->assertSame('boolean', $field['type']);
+        $this->assertSame('0', $field['value']);
+        $this->assertSame('general', $field['section']);
+        $this->assertNotContains('automaticsend', array_column($form['unsupported'], 'name'));
+        $form = get_module_form::clean_returnvalue(get_module_form::execute_returns(), $form);
+
+        // Created through settings, like any field of the form.
+        $created = create_module::execute(
+            courseid: (int) $course->id,
+            modname: 'coursecertificate',
+            sectionnum: 1,
+            name: 'Certificate',
+            settings: json_encode(['template' => $template->get_id(), 'automaticsend' => 1])
+        );
+        $this->resetDebugging();
+        $this->assertSame(1, (int) $DB->get_field('coursecertificate', 'automaticsend', ['id' => $created['instanceid']]));
+        $this->assertContains('automaticsend', array_column($created['changes'], 'name'));
+
+        // Described with its current value; only it can be asked for.
+        $form = get_module_form::execute(cmid: $created['cmid'], fields: ['automaticsend']);
+        $this->assertSame(['automaticsend'], array_column($form['fields'], 'name'));
+        $this->assertSame('1', $form['fields'][0]['value']);
+
+        // With validate_only it is reported and nothing is saved.
+        $checked = update_module::execute(
+            cmid: $created['cmid'],
+            settings: json_encode(['automaticsend' => false]),
+            validateonly: true
+        );
+        $change = array_values(array_filter($checked['changes'], fn($change) => $change['name'] === 'automaticsend'));
+        $this->assertSame(['1', '0'], [$change[0]['before'], $change[0]['after']]);
+        $this->assertSame(1, (int) $DB->get_field('coursecertificate', 'automaticsend', ['id' => $created['instanceid']]));
+
+        // The settings parameter wins over the named one, as for every field.
+        update_coursecertificate::execute(
+            cmid: $created['cmid'],
+            automaticsend: true,
+            settings: json_encode(['automaticsend' => 0])
+        );
+        $this->resetDebugging();
+        $this->assertSame(0, (int) $DB->get_field('coursecertificate', 'automaticsend', ['id' => $created['instanceid']]));
+
+        $this->expectException(\moodle_exception::class);
+        update_module::execute(cmid: $created['cmid'], settings: json_encode(['automaticsend' => 'sometimes']));
     }
 
     public function test_certificate_template_checks(): void {

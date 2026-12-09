@@ -123,6 +123,118 @@ final class module_form_test extends \advanced_testcase {
         get_module_form::execute();
     }
 
+    public function test_a_completion_field_missing_because_completion_is_off_says_why(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 0]);
+        $assign = $this->getDataGenerator()->create_module('assign', ['course' => $course->id]);
+
+        // Off in the course: the error names the course and how to turn it on.
+        foreach (
+            [
+                fn() => update_module::execute(cmid: (int) $assign->cmid, settings: json_encode(['completionsubmit' => 1])),
+                fn() => get_module_form::execute(cmid: (int) $assign->cmid, fields: ['completionview']),
+                fn() => create_module::execute(
+                    courseid: (int) $course->id,
+                    modname: 'assign',
+                    sectionnum: 1,
+                    name: 'New',
+                    settings: json_encode(['completion' => 2]),
+                    validateonly: true
+                ),
+            ] as $call
+        ) {
+            try {
+                $call();
+                $this->fail('A completion field must be refused while completion is off');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('error_settingunavailable', $e->errorcode);
+                $this->assertStringContainsString('completion tracking is disabled in this course', $e->getMessage());
+                $this->assertStringContainsString('"id": ' . $course->id . ', "enablecompletion": 1', $e->getMessage());
+                $this->assertStringContainsString('core_course_update_courses', $e->getMessage());
+            }
+        }
+
+        // Off on the site: a site setting, not the course's.
+        $CFG->enablecompletion = 0;
+        try {
+            update_module::execute(cmid: (int) $assign->cmid, settings: json_encode(['completionsubmit' => 1]));
+            $this->fail('A completion field must be refused while completion is off');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_settingunavailable', $e->errorcode);
+            $this->assertStringContainsString('disabled on the site', $e->getMessage());
+            $this->assertStringContainsString('{"enablecompletion": true}', $e->getMessage());
+        }
+        $CFG->enablecompletion = 1;
+
+        // With completion on, a field the module does not have is still just unknown.
+        $tracked = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
+        $page = $this->getDataGenerator()->create_module('page', ['course' => $tracked->id]);
+        try {
+            update_module::execute(cmid: (int) $page->cmid, settings: json_encode(['completionsubmit' => 1]));
+            $this->fail('A page has no completionsubmit');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error_settingunknown', $e->errorcode);
+        }
+        $result = update_module::execute(
+            cmid: (int) $page->cmid,
+            settings: json_encode(['completion' => 2, 'completionview' => 1])
+        );
+        $this->assertContains('completionview', array_column($result['changes'], 'name'));
+    }
+
+    public function test_other_fields_missing_for_a_site_setting_say_why(): void {
+        global $CFG;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        $course = $this->getDataGenerator()->create_course();
+        $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
+
+        $CFG->enableavailability = 0;
+        $CFG->usetags = 0;
+        $CFG->enableoutcomes = 0;
+        foreach (
+            [
+                'availability' => 'enableavailability',
+                'tags' => 'usetags',
+                'outcome_3' => 'enableoutcomes',
+            ] as $name => $setting
+        ) {
+            try {
+                update_module::execute(cmid: (int) $forum->cmid, settings: json_encode([$name => '']));
+                $this->fail("{$name} must be refused while {$setting} is off");
+            } catch (\moodle_exception $e) {
+                $this->assertSame('error_settingunavailable', $e->errorcode, $name);
+                $this->assertStringContainsString($setting, $e->getMessage(), $name);
+            }
+        }
+    }
+
+    public function test_validate_only_names_the_form_of_each_function(): void {
+        $activity = [
+            'create_module', 'update_module', 'create_quiz', 'update_quiz', 'create_feedback', 'update_feedback',
+            'create_coursecertificate', 'update_coursecertificate',
+        ];
+        $others = [
+            'add_block' => 'block', 'configure_block' => 'block',
+            'add_enrol_instance' => 'enrolment method', 'update_enrol_instance' => 'enrolment method',
+            'create_badge' => 'badge', 'update_badge' => 'badge', 'set_badge_criteria' => 'criterion',
+            'create_grade_item' => 'grade item', 'edit_grade_item' => 'grade item',
+            'reset_course' => 'course reset form', 'set_site_config' => 'Site administration',
+        ];
+        foreach (array_merge(array_fill_keys($activity, null), $others) as $function => $form) {
+            $class = '\\local_mcpconnector\\external\\' . $function;
+            $description = $class::execute_parameters()->keys['validate_only']->desc;
+            if ($form === null) {
+                $this->assertMatchesRegularExpression("/the [a-z ]+'s own settings form/", $description, $function);
+            } else {
+                $this->assertStringNotContainsString('activity', $description, $function);
+                $this->assertStringContainsString($form, $description, $function);
+            }
+        }
+    }
+
     public function test_describe_needs_the_capability_to_edit_the_activity(): void {
         $this->resetAfterTest();
         $course = $this->getDataGenerator()->create_course();

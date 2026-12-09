@@ -52,7 +52,7 @@ final class add_block extends external_api {
                 ''
             ),
             'settings' => self::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the block\'s own configuration form'),
         ]);
     }
 

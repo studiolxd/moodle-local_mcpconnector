@@ -73,15 +73,22 @@ revoked by an administrator stay out: the automatic sync never re-adds them.
 
 ## Web-service functions
 
-The six role services (*Services*) carry Moodle core functions plus the
-plugin's own `local_mcpconnector_*` functions, for what core has no web
-service for. The plugin's functions are in the administrator, manager and
-editing teacher services; the site settings ones only in the administrator's.
+The six role services (*Services*) carry Moodle core functions (and those of
+other plugins, such as mod_customcert, when installed) plus the plugin's own
+`local_mcpconnector_*` functions, for what core has no web service for. The
+plugin's functions are in the administrator, manager and editing teacher
+services; the site settings ones only in the administrator's, and
+`get_grade_categories` (read-only) in the non-editing teacher's too. A
+service only gets the functions this Moodle knows, so those of a later Moodle
+or of a plugin that is not installed are skipped; upgrades add new functions
+without removing what the administrator changed.
 Each function checks the same capabilities as the Moodle page it stands in for.
 Many work through Moodle's own form for that page (activity settings, blocks,
 enrolment methods, badges, grade items, course reset): `get_*_form` describes
 the fields, `settings` takes the values as JSON and `validate_only` checks
-them without saving. The full reference for 1.8.0 (parameters, returns,
+them with that form without saving. A field the form leaves out for a known
+reason (completion tracking off in the course, a site feature off…) is
+refused with that reason and how to change it. The full reference for 1.8.0 (parameters, returns,
 services, Moodle versions) is in [docs/1.8.0-functions.md](docs/1.8.0-functions.md).
 
 ### Activity settings (any activity, through its own settings form)

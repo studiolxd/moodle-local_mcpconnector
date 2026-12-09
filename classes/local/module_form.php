@@ -35,6 +35,18 @@ final class module_form extends settings_form {
     /** Modules whose settings page redirects elsewhere once the activity exists. */
     private const EDITED_ELSEWHERE = ['subsection'];
 
+    /**
+     * Settings of a module that its settings form does not hold, but that
+     * settings takes and describe() lists like the form's own fields: the
+     * module saves them with its own API. modname => names.
+     * mod_coursecertificate's automatic sending is a switch on the activity
+     * page (mod_coursecertificate_update_automaticsend), not a form field.
+     */
+    private const OUTSIDE_FORM = ['coursecertificate' => ['automaticsend']];
+
+    /** The form section the settings of OUTSIDE_FORM are listed in. */
+    private const OUTSIDE_FORM_SECTION = 'general';
+
     /** Settings names accepted as synonyms of the form's own names. */
     private const ALIASES = [
         'intro' => 'introeditor',
@@ -200,6 +212,200 @@ final class module_form extends settings_form {
     }
 
     /**
+     * The settings of this module that its form does not hold (OUTSIDE_FORM).
+     *
+     * @return string[]
+     */
+    private function outside_form(): array {
+        if ($this->modname === 'coursecertificate' && !class_exists('\\mod_coursecertificate\\external')) {
+            return [];
+        }
+        return self::OUTSIDE_FORM[$this->modname] ?? [];
+    }
+
+    /**
+     * The current value of a setting kept outside the form (its default for
+     * a new activity).
+     *
+     * @param string $name
+     * @return int
+     */
+    private function outside_value(string $name): int {
+        global $DB;
+        if (!$this->cm) {
+            return 0;
+        }
+        return (int) (bool) $DB->get_field($this->modname, $name, ['id' => $this->cm->instance], MUST_EXIST);
+    }
+
+    /**
+     * Describes the fields, the settings kept outside the form included.
+     *
+     * @param string[] $sections
+     * @param string[] $names
+     * @return array{sections: array, fields: array, unsupported: array}
+     */
+    public function describe(array $sections = [], array $names = []): array {
+        $outside = $this->outside_form();
+        $asked = $names ? array_values(array_intersect($names, $outside)) : $outside;
+        $inform = array_values(array_diff($names, $outside));
+        $described = parent::describe($sections, $inform);
+        if ($names && !$inform) {
+            // Only settings kept outside the form were asked for.
+            $described['fields'] = [];
+        }
+        if ($sections && !in_array(self::OUTSIDE_FORM_SECTION, $sections, true)) {
+            $asked = [];
+        }
+        foreach ($outside as $name) {
+            foreach ($described['sections'] as &$section) {
+                if ($section['name'] === self::OUTSIDE_FORM_SECTION) {
+                    $section['fieldcount']++;
+                }
+            }
+            unset($section);
+            if (!in_array($name, $asked, true)) {
+                continue;
+            }
+            $described['fields'][] = [
+                'name' => $name,
+                'label' => get_string('field_' . $name, 'local_mcpconnector'),
+                'help' => get_string('field_' . $name . '_help', 'local_mcpconnector'),
+                'type' => 'boolean',
+                'format' => '1 (on) or 0 (off)',
+                'value' => json_encode($this->outside_value($name)),
+                'required' => false,
+                'advanced' => false,
+                'locked' => false,
+                'section' => self::OUTSIDE_FORM_SECTION,
+                'options' => [],
+                'optionstruncated' => false,
+                'dependencies' => [],
+            ];
+        }
+        return $described;
+    }
+
+    /**
+     * Applies the settings, saving those kept outside the form with the
+     * module's own API once the form has saved, in the same transaction.
+     *
+     * @param array $settings
+     * @param bool $validateonly
+     * @param array $inputs
+     * @return array
+     */
+    public function apply(array $settings, bool $validateonly = false, array $inputs = []): array {
+        global $DB;
+
+        $outside = [];
+        foreach ($this->outside_form() as $name) {
+            if (array_key_exists($name, $settings)) {
+                $outside[$name] = (int) self::boolean($name, $settings[$name]);
+                unset($settings[$name]);
+            }
+        }
+        if (!$outside) {
+            return parent::apply($settings, $validateonly, $inputs);
+        }
+
+        if ($validateonly) {
+            $result = parent::apply($settings, true, $inputs);
+            foreach ($outside as $name => $value) {
+                $before = $this->outside_value($name);
+                if ($before !== $value) {
+                    $result['changes'][] = [
+                        'name' => $name,
+                        'label' => get_string('field_' . $name, 'local_mcpconnector'),
+                        'before' => json_encode($before),
+                        'after' => json_encode($value),
+                    ];
+                }
+            }
+            return $result;
+        }
+
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $result = parent::apply($settings, false, $inputs);
+            foreach ($outside as $name => $value) {
+                $saved = $this->save_outside($name, (int) $result['instanceid'], $value);
+                $result['changes'] = array_merge($result['changes'], $saved);
+            }
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            $transaction->rollback($e);
+        }
+        return $result;
+    }
+
+    /**
+     * Saves a setting kept outside the form with the module's own API.
+     *
+     * @param string $name
+     * @param int $instanceid
+     * @param int $value
+     * @return array Changes.
+     */
+    private function save_outside(string $name, int $instanceid, int $value): array {
+        if ($this->modname === 'coursecertificate' && $name === 'automaticsend') {
+            return \local_mcpconnector\external\create_coursecertificate::save_automaticsend($instanceid, (bool) $value);
+        }
+        throw new \coding_exception("No way to save {$this->modname} {$name}");
+    }
+
+    /**
+     * Why the activity's settings form lacks a field that moodleform_mod
+     * leaves out under known conditions of the course, the site or the user.
+     *
+     * @param string $name
+     * @return string|null
+     */
+    protected function missing_reason(string $name): ?string {
+        global $CFG;
+
+        $reason = null;
+        if (strpos($name, 'completion') === 0) {
+            // The whole "Completion conditions" section (completion,
+            // completionview, completionsubmit, completionusegrade…) is only
+            // there while completion tracking is on, on the site and in the course.
+            if (empty($CFG->enablecompletion)) {
+                $reason = 'settingmissing_completionsite';
+            } else if (empty($this->course_record()->enablecompletion)) {
+                $reason = 'settingmissing_completioncourse';
+            }
+        } else if ($name === 'availability' || $name === 'availabilityconditionsjson') {
+            if (empty($CFG->enableavailability)) {
+                $reason = 'settingmissing_availability';
+            }
+        } else if ($name === 'tags') {
+            if (!\core_tag_tag::is_enabled('core', 'course_modules')) {
+                $reason = 'settingmissing_tags';
+            }
+        } else if (preg_match('/^outcome_\d+$/', $name)) {
+            if (empty($CFG->enableoutcomes)) {
+                $reason = 'settingmissing_outcomes';
+            }
+        } else if ($name === 'downloadcontent') {
+            if (empty($CFG->downloadcoursecontentallowed)) {
+                $reason = 'settingmissing_downloadcontent';
+            }
+        } else if ($name === 'lang') {
+            if (!has_capability('moodle/course:setforcedlanguage', \context_course::instance($this->course->id))) {
+                $reason = 'settingmissing_lang';
+            }
+        } else if (in_array($name, ['competencies', 'competency_rule', 'override_grade'], true)) {
+            if (!get_config('core_competency', 'enabled')) {
+                $reason = 'settingmissing_competencies';
+            }
+        }
+
+        return $reason === null ? null : get_string($reason, 'local_mcpconnector', (object) [
+            'courseid' => (int) $this->course->id,
+        ]);
+    }
+
+    /**
      * The page parameters of a new activity are not form fields.
      *
      * @param array $settings
@@ -337,14 +543,19 @@ final class module_form extends settings_form {
     }
 
     /**
-     * The validate_only parameter.
+     * The validate_only parameter, naming the form that checks the values.
      *
+     * Shared by every function with settings, so each names its own form: an
+     * activity's settings form, a block's configuration form, the course
+     * reset form…
+     *
+     * @param string $form The form that checks the values, e.g. "the block's own configuration form".
      * @return \core_external\external_value
      */
-    public static function validate_only_parameter(): \core_external\external_value {
+    public static function validate_only_parameter(string $form): \core_external\external_value {
         return new \core_external\external_value(
             PARAM_BOOL,
-            'true = check the values with the activity\'s own form and report in changes what would be saved, '
+            'true = check the values with ' . $form . ' and report in changes what would be saved, '
             . 'without saving anything',
             VALUE_DEFAULT,
             false

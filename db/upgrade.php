@@ -470,19 +470,40 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120800, 'local', 'mcpconnector');
     }
 
-    if ($oldversion < 2026120900) {
+    if ($oldversion < 2026120901) {
         // 1.8.0: settings of any activity, block, enrolment method, badge and
         // grade item through their own forms, activity content, course
         // structure, enrolments, permission overrides and badge criteria in
         // the role services, and the site settings (get/set_site_config) in
-        // the administrator's service only. Additive: the services keep every
-        // change the administrator made.
+        // the administrator's service only, and the read-only
+        // local_mcpconnector_get_grade_categories in the non-editing teacher's
+        // too. Additive: the services keep every change the administrator made.
+        //
+        // The definitions also gained functions of core and of mod_customcert
+        // that the services did not carry. Those are added to the existing
+        // services too, under the same rules: only what the definition of each
+        // service lists, only what this Moodle knows (the assignment overrides
+        // need Moodle 5.3, mod_forum_mark_posts_read 5.0, set_read_state 5.3,
+        // and the certificate ones mod_customcert), and nothing is removed.
+        // services::ensure() only creates the services that are missing, with
+        // their whole list; it never resyncs the ones that exist.
         require_once($CFG->libdir . '/upgradelib.php');
         external_update_descriptions('local_mcpconnector');
         services::ensure();
         services::add_missing_plugin_functions();
+        services::add_missing_functions([
+            'mod_assign_get_overrides',
+            'mod_assign_save_overrides',
+            'mod_assign_delete_overrides',
+            'mod_customcert_list_issues',
+            'mod_customcert_delete_issue',
+            'mod_customcert_get_element_html',
+            'mod_customcert_save_element',
+            'mod_forum_mark_posts_read',
+            'mod_forum_set_read_state',
+        ]);
 
-        upgrade_plugin_savepoint(true, 2026120900, 'local', 'mcpconnector');
+        upgrade_plugin_savepoint(true, 2026120901, 'local', 'mcpconnector');
     }
 
     return true;

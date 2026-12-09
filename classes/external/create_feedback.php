@@ -127,7 +127,7 @@ final class create_feedback extends external_api {
             'visible' => new external_value(PARAM_INT, 'Visibility: 1 visible, 0 hidden', VALUE_DEFAULT, 1),
         ] + self::feedback_parameters() + [
             'settings' => module_form::settings_parameter(),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the feedback\'s own settings form'),
         ]);
     }
 

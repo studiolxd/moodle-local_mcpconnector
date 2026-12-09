@@ -59,7 +59,7 @@ final class reset_course extends external_api {
                 VALUE_DEFAULT,
                 false
             ),
-            'validate_only' => module_form::validate_only_parameter(),
+            'validate_only' => module_form::validate_only_parameter('the course reset form'),
             'async' => new external_value(PARAM_BOOL, 'true = queue it and follow it with get_job', VALUE_DEFAULT, false),
         ]);
     }
