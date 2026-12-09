@@ -2,14 +2,16 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
-## 1.8.0 — unreleased
+## 1.8.0 — 2026-12-09
 
 Control of any activity's settings — and of the content of quizzes, lessons,
 feedbacks, databases, folders and books, of a course's blocks, recycle
 bins, image, reset, enrolment methods, enrolments, permission overrides,
 badges and grade items, and of the site settings — from the MCP. **No
 database change**; the upgrade adds the new functions to the role services
-(the site settings only to the administrator's).
+(the site settings only to the administrator's). 64 new functions and 5
+changed ones; the full reference (parameters, returns, services, Moodle
+versions) is in `docs/1.8.0-functions.md`.
 
 ### Changed (behaviour)
 - **`local_mcpconnector_create_quiz` now starts from the site's quiz
@@ -18,6 +20,13 @@ database change**; the upgrade adds the new functions to the role services
   visible. A site whose defaults hide, say, the right answer now gets quizzes
   that hide it too; pass `review` to choose. Its existing parameters keep
   their meaning (`timeopen`/`timeclose`/`timelimit` 0 = off).
+- **The installable zip no longer carries `tests/`** (nor a generated
+  `phpunit.xml` or `docs/`): only what runs on the site. The PHPUnit suite
+  stays in the repository.
+- **`local_mcpconnector_get_job` follows every background job**: besides
+  backup and restore, `copy_module`, `export_file`, `export_module_package`,
+  `restore_recyclebin_item` and `reset_course` with `async`; it now also
+  returns `cmid` and `name`.
 
 ### Added
 - **Settings of any activity through its own settings form**
@@ -218,6 +227,18 @@ database change**; the upgrade adds the new functions to the role services
   logs the change; all or nothing; `validate_only`). Only settings of Site
   administration's pages are read or written — never anything else — and
   never one forced in config.php.
+
+### Moodle versions
+- Quiz review "max marks" (`review.maxmarks`): Moodle 4.3+. On 4.2 it is
+  refused with that explanation, and `marks` alone is accepted (4.2 shows the
+  mark and its maximum together).
+- Course welcome message on `enrol_users`: Moodle 4.4+ (the
+  `after_user_enrolled` hook). On 4.2 and 4.3 enrolling this way sends none.
+- Subsections (Moodle 4.5+) are edited as course sections.
+- Badges on 4.2–4.4 are saved as those versions' badge pages did
+  (`badge::create_badge()` / `update()` exist from 4.5).
+- External tools: per-course visibility and category restrictions apply from
+  Moodle 4.3.
 
 ### Known limits
 - Subsections are edited as course sections (`update_section`): their

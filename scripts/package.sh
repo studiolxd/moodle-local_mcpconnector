@@ -38,7 +38,11 @@ mkdir -p "$staging/local_mcpconnector"
 # el de moodle.org, al construirse después, al de esta misma versión (visto el
 # 2026-09-14 preparando la 1.3.0: el zip de la 1.2.0 publicado lleva dentro el
 # de la 1.1.0).
-excludes=(--exclude "TESTING.md" --exclude ".DS_Store" --exclude ".gitignore" --exclude ".gitattributes" --exclude ".github" --exclude "*.zip" --exclude ".claude" --exclude "AUDITORIA-*.md")
+# Desde la 1.8.0 tampoco van los tests ni lo que solo sirve para desarrollar:
+# tests/ (y su phpunit.xml, que genera Moodle en la copia de trabajo), docs/
+# (referencia para el panel), notas locales y dependencias de herramientas.
+excludes=(--exclude "TESTING.md" --exclude ".DS_Store" --exclude ".gitignore" --exclude ".gitattributes" --exclude ".github" --exclude "*.zip" --exclude ".claude" --exclude "AUDITORIA-*.md"
+  --exclude "/tests/" --exclude "/phpunit.xml" --exclude "/docs/" --exclude "NOTA-ENTREGA*" --exclude "node_modules/" --exclude ".env")
 if $moodleorg; then
   # Directory build: English only.
   excludes+=(--exclude "lang/es/")

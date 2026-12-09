@@ -23,8 +23,10 @@ use core_external\external_value;
 use local_mcpconnector\local\reject;
 
 /**
- * Status and result of a background job started by backup_course or
- * restore_course with async=1. Only the user who started a job can read it.
+ * Status and result of a background job started with async=1 by
+ * backup_course, restore_course, copy_module, export_file,
+ * export_module_package, restore_recyclebin_item or reset_course. Only the
+ * user who started a job can read it.
  *
  * @package    local_mcpconnector
  * @copyright  2026 Studio LXD <hello@studiolxd.com>

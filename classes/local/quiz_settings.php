@@ -235,7 +235,13 @@ final class quiz_settings {
      */
     private static function review_settings(array $review, array $current, bool $closes): array {
         $settings = [];
+        // The "max marks" review option exists from Moodle 4.3; before, "marks"
+        // shows the mark and its maximum together.
+        $hasmaxmarks = array_key_exists('maxmarksduring', $current);
         foreach ($review as $item => $moments) {
+            if ($item === 'maxmarks' && !$hasmaxmarks) {
+                self::rule('review.maxmarks', 'the "max marks" review option exists from Moodle 4.3 (before, marks shows both)');
+            }
             foreach ((array) $moments as $moment => $on) {
                 if ($on === null) {
                     continue;
@@ -267,7 +273,7 @@ final class quiz_settings {
                 if (!$on) {
                     continue;
                 }
-                if ($item === 'marks' && !$state('maxmarks', $moment)) {
+                if ($item === 'marks' && $hasmaxmarks && !$state('maxmarks', $moment)) {
                     self::rule("review.marks.$moment", "marks needs maxmarks.$moment on");
                 }
                 if ($moment !== 'during' && $item !== 'attempt' && !$state('attempt', $moment)) {
@@ -350,8 +356,8 @@ final class quiz_settings {
         return [
             'attempt' => 'The attempt itself (the questions and the student\'s answers)',
             'correctness' => 'Whether each answer is correct',
-            'maxmarks' => 'The maximum mark of each question',
-            'marks' => 'The marks obtained (needs maxmarks)',
+            'maxmarks' => 'The maximum mark of each question (Moodle 4.3+; before, marks shows both)',
+            'marks' => 'The marks obtained (needs maxmarks, from Moodle 4.3)',
             'specificfeedback' => 'Feedback for the answer given',
             'generalfeedback' => 'General feedback of each question',
             'rightanswer' => 'The right answer',

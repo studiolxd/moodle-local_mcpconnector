@@ -211,4 +211,16 @@ final class quiz_settings_test extends \advanced_testcase {
         $forum = $this->getDataGenerator()->create_module('forum', ['course' => $course->id]);
         update_quiz::execute(cmid: (int) $forum->cmid, name: 'Not a quiz');
     }
+
+    public function test_review_without_max_marks_follows_the_quiz_form_before_moodle_4_3(): void {
+        $method = new \ReflectionMethod(\local_mcpconnector\local\quiz_settings::class, 'review_settings');
+        // A Moodle 4.2 form: no maxmarks* review fields.
+        $current = ['attemptimmediately' => 1, 'marksimmediately' => 0];
+        $settings = $method->invoke(null, ['marks' => ['immediately' => true]], $current, false);
+        $this->assertSame(['marksimmediately' => 1], $settings);
+
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage('Moodle 4.3');
+        $method->invoke(null, ['maxmarks' => ['immediately' => true]], $current, false);
+    }
 }

@@ -470,7 +470,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120800, 'local', 'mcpconnector');
     }
 
-    if ($oldversion < 2026120806) {
+    if ($oldversion < 2026120900) {
         // 1.8.0: settings of any activity, block, enrolment method, badge and
         // grade item through their own forms, activity content, course
         // structure, enrolments, permission overrides and badge criteria in
@@ -482,7 +482,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         services::ensure();
         services::add_missing_plugin_functions();
 
-        upgrade_plugin_savepoint(true, 2026120806, 'local', 'mcpconnector');
+        upgrade_plugin_savepoint(true, 2026120900, 'local', 'mcpconnector');
     }
 
     return true;

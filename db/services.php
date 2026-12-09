@@ -739,7 +739,7 @@ $functions = [
     'local_mcpconnector_get_job' => [
         'classname'    => 'local_mcpconnector\external\get_job',
         'methodname'   => 'execute',
-        'description'  => 'Status and result of a background job (an async backup_course or restore_course).',
+        'description'  => 'Status and result of a background job (async backup, restore, copy, export, bin restore or reset).',
         'type'         => 'read',
         'ajax'         => false,
     ],
