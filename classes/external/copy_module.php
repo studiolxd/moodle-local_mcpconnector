@@ -261,7 +261,8 @@ final class copy_module extends external_api {
             \core_courseformat\formatactions::cm($course->id)->move_end_section($cmid, $section->id);
             return;
         }
-        $cm = $DB->get_record('course_modules', ['id' => $cmid], '*', MUST_EXIST);
+        // With modname: moveto_module() reads it from Moodle 5.0.
+        $cm = get_coursemodule_from_id('', $cmid, $course->id, false, MUST_EXIST);
         moveto_module($cm, $section);
     }
 
