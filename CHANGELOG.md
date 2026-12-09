@@ -5,9 +5,11 @@ All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 ## 1.8.0 — unreleased
 
 Control of any activity's settings — and of the content of quizzes, lessons,
-feedbacks, databases, folders and books, and of a course's blocks, recycle
-bins, image and reset — from the MCP. **No database change**; the upgrade
-adds the new functions to the role services.
+feedbacks, databases, folders and books, of a course's blocks, recycle
+bins, image, reset, enrolment methods, enrolments, permission overrides,
+badges and grade items, and of the site settings — from the MCP. **No
+database change**; the upgrade adds the new functions to the role services
+(the site settings only to the administrator's).
 
 ### Changed (behaviour)
 - **`local_mcpconnector_create_quiz` now starts from the site's quiz
@@ -163,6 +165,59 @@ adds the new functions to the role services.
   nothing is selected, with `validate_only` to list the actions first and
   `async` to run it as a job. It returns the actions and what the reset
   reported.
+- **Enrolment methods through their own forms** (`local\enrol_form`, over
+  the plugin's edit page): **`get_enrol_instances`** (every method of a
+  course, enabled or not, of any plugin, with its users and what can be done
+  with it — core's `core_enrol_get_course_enrolment_methods` only returns
+  enabled self and guest methods), **`get_enrol_instance_form`**,
+  **`add_enrol_instance`** and **`update_enrol_instance`** (the plugin's
+  defaults, its form and its own validation, `edit_instance_validation`;
+  `validate_only`), and **`delete_enrol_instance`** (refused while users are
+  enrolled through it unless `deleteenrolments`). Plugins configured only in
+  Site administration (database, flat file, LDAP…) have no such form.
+- **`local_mcpconnector_enrol_users`**: users with role, start and end dates
+  and suspended status, through any method that allows it (manual), all or
+  nothing. `welcome` omitted keeps the method's own "Send course welcome
+  message"; `false` sends none, by handing `enrol_user()` a copy of the method
+  with it off — the course's configuration is not touched. That welcome
+  message exists from Moodle 4.4 (the `after_user_enrolled` hook); in 4.2 and
+  4.3 enrolling this way never sends one, so `welcome` changes nothing there
+  (the result says `unsupported`). Plugins listening to the enrolment event
+  (local_enrolnotify, for one) are not affected.
+- **Permission overrides**: **`get_role_permissions`** and
+  **`set_role_permission`** in a course, activity, category, block or user
+  context (by `contextid` or `contextlevel` + `instanceid`), as its
+  Permissions page: `moodle/role:override`, or `moodle/role:safeoverride` for
+  capabilities without risks; only roles overridable there and capabilities
+  that apply there; inherit, allow, prevent or prohibit, written with
+  `role_change_permission` (so no override is written where the parents
+  already give the same). A prohibit above locks it; the system context is
+  refused (role definitions are not overrides).
+- **Badges through their own forms**: **`get_badge_form`**,
+  **`create_badge`** (course or site badge, image by HTTPS URL; created
+  disabled) and **`update_badge`** (refused for enabled or issued badges)
+  over `core_badges\form\badge`; criteria through the criteria page's form
+  (`local\badge_criteria_form`): **`get_badge_criteria`**,
+  **`get_badge_criteria_form`**, **`set_badge_criteria`** (any type the badge
+  accepts — activity, manual by role, course, set of courses, profile,
+  badge, cohort, competency — and `aggregation` all/any) and
+  **`delete_badge_criteria`**. Issuing stays in `issue_badge`; enabling and
+  disabling in core's `core_badges_enable_badges` / `disable_badges`.
+- **Grade items through the gradebook's form** (`local\grade_item_form`, over
+  `grade/edit/tree/item.php`): **`get_grade_item_form`**,
+  **`create_grade_item`** (manual items), **`edit_grade_item`** (manual or
+  activity items, every setting the gradebook offers there) and
+  **`delete_grade_item`** (manual items; refused while it has grades unless
+  `deletegrades`).
+- **Site settings** — only in the `mcpconnector_admin` service and only for
+  site administrators (or `moodle/site:config`): **`get_site_config`** (by
+  name, settings page or text; passwords masked; forced settings flagged) and
+  **`set_site_config`** (every value validated by its own setting,
+  `admin_setting::write_setting`, inside a transaction that is undone, then
+  written with `admin_write_settings`, which runs the settings' callbacks and
+  logs the change; all or nothing; `validate_only`). Only settings of Site
+  administration's pages are read or written — never anything else — and
+  never one forced in config.php.
 
 ### Known limits
 - Subsections are edited as course sections (`update_section`): their
