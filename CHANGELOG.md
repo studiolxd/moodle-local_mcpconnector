@@ -5,8 +5,9 @@ All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 ## 1.8.0 — unreleased
 
 Control of any activity's settings — and of the content of quizzes, lessons,
-feedbacks, databases, folders and books — from the MCP. **No database
-change**; the upgrade adds the new functions to the role services.
+feedbacks, databases, folders and books, and of a course's blocks, recycle
+bins, image and reset — from the MCP. **No database change**; the upgrade
+adds the new functions to the role services.
 
 ### Changed (behaviour)
 - **`local_mcpconnector_create_quiz` now starts from the site's quiz
@@ -132,6 +133,36 @@ change**; the upgrade adds the new functions to the role services.
 - **Book chapters**: **`add_book_chapters`** (at the end or at a position,
   chapters and subchapters, hidden), **`update_book_chapter`** and
   **`reorder_book_chapters`**.
+- **Recycle bins** (`tool_recyclebin`) of a course (deleted activities) and
+  of a category (deleted courses), with the checks of its page (bin
+  enabled, its capabilities, items of that bin only):
+  **`list_recyclebin`** (with when each item expires),
+  **`restore_recyclebin_item`** (back into its course and section, or its
+  category; returns the new cmid or course id; `async` as a job) and
+  **`delete_recyclebin_items`** (some items or the whole bin, for good).
+- **Blocks of a course through their own configuration form**, with the
+  same engine as activity settings (now `local\settings_form`, shared by
+  `module_form`, `block_form` and `reset_form`):
+  **`get_block_form`** (the block's own fields and where it appears, for an
+  existing block or one to add), **`add_block`** (at the end of the default
+  region or a given one, configured with `settings` when given or when the
+  block asks for its form on adding, otherwise as "Add a block"; added and
+  configured in one transaction), **`configure_block`** (only the fields
+  given change; `validate_only`) and **`remove_block`** (refused for blocks
+  the site protects or the theme requires). Reading a course's blocks and
+  the addable ones stays with core: `core_block_get_course_blocks` and
+  `core_block_fetch_addable_blocks`.
+- **`local_mcpconnector_set_course_image`**: the course image from an HTTPS
+  URL (replacing the field's files), or removed with an empty URL; the
+  site's limits and file types apply and the file must be an image.
+- **Course reset with explicit options**: **`get_course_reset_form`**
+  describes every option of the course's reset page (general, roles,
+  gradebook, groups and each activity type the course uses), as the page
+  opens or with Moodle's defaults; **`reset_course`** runs it with only the
+  options named (or `usedefaults`), validated by that form, refused when
+  nothing is selected, with `validate_only` to list the actions first and
+  `async` to run it as a job. It returns the actions and what the reset
+  reported.
 
 ### Known limits
 - Subsections are edited as course sections (`update_section`): their

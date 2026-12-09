@@ -37,7 +37,7 @@ final class jobs {
     /**
      * Records a job and queues the task that runs it, as the current user.
      *
-     * @param string $type backup, restore, copymodule, exportfile or exportpackage.
+     * @param string $type backup, restore, copymodule, exportfile, exportpackage, recyclebinrestore or reset.
      * @param array $params What the task needs to run it.
      * @return int Job id.
      */

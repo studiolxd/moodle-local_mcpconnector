@@ -192,6 +192,17 @@ final class get_module_form extends external_api {
             'courseid' => new external_value(PARAM_INT, 'Course id'),
             'modname' => new external_value(PARAM_PLUGIN, 'Module type'),
             'sectionnum' => new external_value(PARAM_INT, 'Section number'),
+        ] + self::form_returns());
+    }
+
+    /**
+     * The description of a form's fields, shared with the other form readers
+     * (get_block_form, get_course_reset_form).
+     *
+     * @return array<string,external_multiple_structure>
+     */
+    public static function form_returns(): array {
+        return [
             'sections' => new external_multiple_structure(new external_single_structure([
                 'name' => new external_value(PARAM_RAW, 'Section (header) name, for the sections filter'),
                 'label' => new external_value(PARAM_TEXT, 'Section title as the form shows it'),
@@ -239,6 +250,6 @@ final class get_module_form extends external_api {
                 'name' => new external_value(PARAM_RAW, 'Element name'),
                 'type' => new external_value(PARAM_RAW, 'Form element type'),
             ]), 'Form elements that cannot be read or written through settings'),
-        ]);
+        ];
     }
 }

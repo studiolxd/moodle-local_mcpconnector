@@ -86,14 +86,20 @@ final class get_job extends external_api {
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
             'jobid' => new external_value(PARAM_INT, 'Job id'),
-            'type' => new external_value(PARAM_ALPHA, 'backup, restore, copymodule, exportfile or exportpackage'),
+            'type' => new external_value(
+                PARAM_ALPHA,
+                'backup, restore, copymodule, exportfile, exportpackage, recyclebinrestore or reset'
+            ),
             'status' => new external_value(PARAM_ALPHA, 'queued, running, done or failed'),
             'error' => new external_value(PARAM_RAW, 'Why it failed (status failed), else empty'),
-            'courseid' => new external_value(PARAM_INT, 'Restore: the new course id; copymodule: the target course (0 until done)'),
+            'courseid' => new external_value(
+                PARAM_INT,
+                'Restore: the new course id; copymodule, recyclebinrestore, reset: its course (0 until done)'
+            ),
             'fullname' => new external_value(PARAM_TEXT, 'Restore: the new course full name'),
             'shortname' => new external_value(PARAM_TEXT, 'Restore: the new course short name'),
-            'cmid' => new external_value(PARAM_INT, 'copymodule: the new course module id (0 until done)'),
-            'name' => new external_value(PARAM_TEXT, 'copymodule: the name of the copy'),
+            'cmid' => new external_value(PARAM_INT, 'copymodule, recyclebinrestore: the new course module id (0 until done)'),
+            'name' => new external_value(PARAM_TEXT, 'copymodule, recyclebinrestore: its name; reset: what it reported'),
             'filename' => new external_value(PARAM_RAW, 'Backup and exports: the uploaded filename (empty until done)'),
             'size' => new external_value(PARAM_INT, 'Backup and exports: size in bytes (0 until done)'),
             'timecreated' => new external_value(PARAM_INT, 'When the job was queued'),

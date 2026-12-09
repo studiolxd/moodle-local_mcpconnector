@@ -86,6 +86,18 @@ final class course_transfer extends adhoc_task {
                     (int) $params['cmid'],
                     (string) $params['uploadurl']
                 );
+            } else if ($job->type === 'recyclebinrestore') {
+                $result = \local_mcpconnector\local\recyclebin::restore(
+                    (int) $params['courseid'],
+                    (int) $params['categoryid'],
+                    (int) $params['itemid'],
+                    false
+                );
+            } else if ($job->type === 'reset') {
+                $status = \local_mcpconnector\local\reset_form::run((object) $params['data']);
+                $failed = array_filter($status, fn($line) => $line['error'] !== '');
+                $result = ['courseid' => (int) $params['courseid'], 'name' => count($status) . ' done, '
+                    . count($failed) . ' failed' . ($failed ? ': ' . implode('; ', array_column($failed, 'error')) : '')];
             } else {
                 throw new \coding_exception('Unknown job type ' . $job->type);
             }

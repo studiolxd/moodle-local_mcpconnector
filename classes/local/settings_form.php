@@ -162,12 +162,56 @@ abstract class settings_form {
     abstract protected function lister(): string;
 
     /**
+     * Refuses a field name the form does not have.
+     *
+     * @param string $name
+     */
+    private function unknown(string $name): void {
+        reject::because('error_settingunknown', (object) [
+            'name' => $name,
+            'modname' => $this->label(),
+            'lister' => $this->lister(),
+        ]);
+    }
+
+    /**
      * Synonyms accepted for the form's own field names: synonym => name.
      *
      * @return array<string,string>
      */
     protected function aliases(): array {
         return [];
+    }
+
+    /**
+     * Sets up the global page as the form's page has it before building the
+     * form (form elements read it: editors, file pickers), unless the
+     * request has set it up already.
+     *
+     * The page runs in its course (require_login on the page); without it
+     * the page falls back to the site course as soon as the form touches the
+     * output, and $COURSE with it.
+     *
+     * @param \moodle_url $url The form's page.
+     */
+    protected function set_up_page(\moodle_url $url): void {
+        global $PAGE;
+        if (!$PAGE->has_set_url()) {
+            $PAGE->set_url($url);
+        }
+        $course = $this->course_record();
+        if ((int) $PAGE->course->id !== (int) $course->id && $PAGE->get_where_theme_was_initialised() === null) {
+            $PAGE->set_course($course);
+        }
+    }
+
+    /**
+     * Called with what the form returned once it accepted the submission,
+     * before saving (also with validate_only).
+     *
+     * @param \stdClass $fromform
+     */
+    protected function validated(\stdClass $fromform): void {
     }
 
     /**
@@ -234,7 +278,7 @@ abstract class settings_form {
         $names = array_map(fn($name) => $this->aliases()[$name] ?? $name, $names);
         foreach ($names as $name) {
             if (!isset($this->fields[$name])) {
-                reject::because('error_settingunknown', (object) ['name' => $name, 'modname' => $this->label(), 'lister' => $this->lister()]);
+                $this->unknown($name);
             }
         }
 
@@ -387,6 +431,7 @@ abstract class settings_form {
             if ($fromform === null) {
                 $this->reject_invalid($form, $requested + $touched, $wanted);
             }
+            $this->validated($fromform);
             if ($validateonly) {
                 return $this->ids() + [
                     'changes' => $this->changes($before, $wanted, $inactive),
@@ -1005,7 +1050,7 @@ abstract class settings_form {
         if ($owner !== null && $owner !== $key && isset($this->fields[$owner])) {
             return null;
         }
-        reject::because('error_settingunknown', (object) ['name' => $key, 'modname' => $this->label(), 'lister' => $this->lister()]);
+        $this->unknown($key);
     }
 
     /**

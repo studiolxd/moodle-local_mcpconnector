@@ -470,7 +470,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026120800, 'local', 'mcpconnector');
     }
 
-    if ($oldversion < 2026120804) {
+    if ($oldversion < 2026120805) {
         // 1.8.0: settings of any activity through its own form
         // (local_mcpconnector_get_module_form, settings in create_module and
         // update_module) and the update_quiz, create/update_feedback,
@@ -482,7 +482,7 @@ function xmldb_local_mcpconnector_upgrade($oldversion) {
         services::ensure();
         services::add_missing_plugin_functions();
 
-        upgrade_plugin_savepoint(true, 2026120804, 'local', 'mcpconnector');
+        upgrade_plugin_savepoint(true, 2026120805, 'local', 'mcpconnector');
     }
 
     return true;

@@ -91,7 +91,10 @@ final class update_folder_files extends external_api {
                 $staged[] = ['tmp' => $tmp, 'filepath' => $path($file['filepath']),
                     'filename' => url_file::filename($file['fileurl'], $file['filename'] ?: null, 'file.bin')];
                 if ($maxbytes > 0 && filesize($tmp) > $maxbytes) {
-                    reject::because('error_filetoolarge');
+                    reject::because('error_filetoolargehere', (object) [
+                        'size' => display_size(filesize($tmp)),
+                        'max' => display_size($maxbytes),
+                    ]);
                 }
             }
 

@@ -233,18 +233,9 @@ final class module_form extends settings_form {
      * Sets up the page as course/modedit.php.
      */
     protected function prepare_page(): void {
-        global $PAGE;
-        if (!$PAGE->has_set_url()) {
-            $PAGE->set_url(new \moodle_url('/course/modedit.php', $this->cm
-                ? ['update' => $this->cm->id]
-                : ['add' => $this->modname, 'course' => $this->course->id, 'section' => $this->sectionnum]));
-        }
-        if ((int) $PAGE->course->id !== (int) $this->course->id && $PAGE->get_where_theme_was_initialised() === null) {
-            // The settings page runs in its course (require_login in
-            // modedit.php); without it the page falls back to the site course
-            // as soon as the form touches the output, and $COURSE with it.
-            $PAGE->set_course($this->course_record());
-        }
+        $this->set_up_page(new \moodle_url('/course/modedit.php', $this->cm
+            ? ['update' => $this->cm->id]
+            : ['add' => $this->modname, 'course' => $this->course->id, 'section' => $this->sectionnum]));
     }
 
     /**
