@@ -69,6 +69,8 @@ final class badges_grades_config_test extends \advanced_testcase {
     public function test_a_course_badge_is_created_changed_and_given_criteria(): void {
         global $CFG, $DB;
         require_once($CFG->libdir . '/badgeslib.php');
+        // Checks what a rollback undoes: on PostgreSQL the test itself runs in a transaction that would hide it.
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         $this->setAdminUser();
         set_config('enablebadges', 1);
@@ -261,6 +263,8 @@ final class badges_grades_config_test extends \advanced_testcase {
 
     public function test_site_settings_are_read_and_written_through_the_admin_tree(): void {
         global $CFG, $DB;
+        // Checks what a rollback undoes: on PostgreSQL the test itself runs in a transaction that would hide it.
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         $this->setAdminUser();
         set_config('enablebadges', 1);
@@ -305,6 +309,8 @@ final class badges_grades_config_test extends \advanced_testcase {
 
     public function test_site_settings_refuse_anything_outside_the_tree_and_save_all_or_nothing(): void {
         global $CFG;
+        // Checks what a rollback undoes: on PostgreSQL the test itself runs in a transaction that would hide it.
+        $this->preventResetByRollback();
         $this->resetAfterTest();
         $this->setAdminUser();
         set_config('enablebadges', 1);

@@ -798,6 +798,12 @@ abstract class settings_form {
                     'itemid' => (int) ($value['itemid'] ?? 0) ?: file_get_unused_draft_itemid(),
                 ];
                 return;
+            case 'filepicker':
+            case 'filemanager':
+                // The page always sends a draft area, a new empty one when the form had none
+                // (an empty string is a database error on PostgreSQL, where itemid is a bigint).
+                $submission[$name] = (int) $element->getValue() ?: file_get_unused_draft_itemid();
+                return;
             case 'checkbox':
                 $this->inputs[$name] = ['type' => 'checkbox', 'on' => self::checked_value($element)];
                 if ($element->getChecked()) {

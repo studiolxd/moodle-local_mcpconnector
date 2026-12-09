@@ -180,6 +180,8 @@ final class quiz_settings_test extends \advanced_testcase {
 
     public function test_a_failed_update_keeps_the_maximum_grade(): void {
         global $DB;
+        // Checks what a rollback undoes: on PostgreSQL the test itself runs in a transaction that would hide it.
+        $this->preventResetByRollback();
         $course = $this->course();
         $created = create_quiz::execute(courseid: (int) $course->id, sectionnum: 1, name: 'Graded', grade: 10);
 
