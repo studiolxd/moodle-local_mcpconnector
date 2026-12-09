@@ -22,6 +22,10 @@ use local_mcpconnector\external\export_module_package;
 use local_mcpconnector\external\get_job;
 use local_mcpconnector\local\file_export;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(copy_module::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(export_file::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(export_module_package::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(file_export::class)]
 /**
  * Copying an activity into a course, and files out of Moodle by presigned
  * URL (export_file, export_module_package), direct and as jobs.
@@ -34,10 +38,6 @@ use local_mcpconnector\local\file_export;
  * @covers     \local_mcpconnector\external\export_module_package
  * @covers     \local_mcpconnector\local\file_export
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(copy_module::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(export_file::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(export_module_package::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(file_export::class)]
 final class copy_export_test extends \advanced_testcase {
     /** A presigned upload URL as moodle_request_file_upload gives them. */
     private const URL = 'https://bucket.example.com/slot/file?X-Amz-Signature=abc';

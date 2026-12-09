@@ -221,7 +221,7 @@ final class copy_module extends external_api {
             reject::because('error_copyfailed', 'the restore did not create the activity');
         }
 
-        if (!\course_modinfo::is_mod_type_visible_on_course($cm->modname)) {
+        if (!\local_mcpconnector\local\compat::is_mod_type_visible_on_course($cm->modname)) {
             $sectionnum = 0;
         }
         course_create_sections_if_missing($target, $sectionnum);

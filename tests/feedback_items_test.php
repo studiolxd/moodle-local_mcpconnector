@@ -23,6 +23,12 @@ use local_mcpconnector\external\use_feedback_template;
 use local_mcpconnector\local\feedback_items;
 use local_mcpconnector\local\posted_form;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(feedback_items::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(posted_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(add_feedback_items::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(copy_feedback_items::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(list_feedback_templates::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(use_feedback_template::class)]
 /**
  * Feedback questions: readable items saved through each type's own form,
  * copies between activities and templates.
@@ -37,12 +43,6 @@ use local_mcpconnector\local\posted_form;
  * @covers     \local_mcpconnector\external\list_feedback_templates
  * @covers     \local_mcpconnector\external\use_feedback_template
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(feedback_items::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(posted_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(add_feedback_items::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(copy_feedback_items::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(list_feedback_templates::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(use_feedback_template::class)]
 final class feedback_items_test extends \advanced_testcase {
     /**
      * A feedback with the given questions.

@@ -36,6 +36,10 @@ use local_mcpconnector\local\service_definitions;
 use local_mcpconnector\local\site_config;
 use local_mcpconnector\local\url_file;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(badge_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(badge_criteria_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(grade_item_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(site_config::class)]
 /**
  * Badges and their criteria through their own forms, grade items through
  * the gradebook's form, and site settings through the administration tree.
@@ -48,10 +52,6 @@ use local_mcpconnector\local\url_file;
  * @covers     \local_mcpconnector\local\grade_item_form
  * @covers     \local_mcpconnector\local\site_config
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(badge_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(badge_criteria_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(grade_item_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(site_config::class)]
 final class badges_grades_config_test extends \advanced_testcase {
     protected function tearDown(): void {
         url_file::set_test_fetcher(null);

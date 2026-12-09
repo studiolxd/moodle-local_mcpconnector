@@ -27,6 +27,11 @@ use local_mcpconnector\external\update_enrol_instance;
 use local_mcpconnector\local\enrol_form;
 use local_mcpconnector\local\permissions;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(enrol_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(permissions::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(enrol_users::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(get_enrol_instances::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(delete_enrol_instance::class)]
 /**
  * Enrolment methods through their own forms, enrolling users with the
  * welcome message under control, and role permission overrides.
@@ -40,11 +45,6 @@ use local_mcpconnector\local\permissions;
  * @covers     \local_mcpconnector\external\get_enrol_instances
  * @covers     \local_mcpconnector\external\delete_enrol_instance
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(enrol_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(permissions::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(enrol_users::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(get_enrol_instances::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(delete_enrol_instance::class)]
 final class enrolment_permissions_test extends \advanced_testcase {
     /**
      * The methods of a course, by plugin.

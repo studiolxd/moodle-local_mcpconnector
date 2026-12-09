@@ -52,4 +52,20 @@ final class compat {
             reject::because('error_requirescategorymanager', $tool);
         }
     }
+
+    /**
+     * Whether activities of a module type can be shown on a course page.
+     *
+     * Moodle 5.0 added course_modinfo::is_mod_type_visible_on_course() (FEATURE_CAN_DISPLAY, false for
+     * mod_qbank). Before 5.0 there is no such feature and every module type is shown.
+     *
+     * @param string $modname Module name, e.g. 'forum'.
+     * @return bool
+     */
+    public static function is_mod_type_visible_on_course(string $modname): bool {
+        if (method_exists(\course_modinfo::class, 'is_mod_type_visible_on_course')) {
+            return \course_modinfo::is_mod_type_visible_on_course($modname);
+        }
+        return true;
+    }
 }

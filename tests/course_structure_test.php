@@ -33,6 +33,11 @@ use local_mcpconnector\local\reset_form;
 use local_mcpconnector\local\settings_form;
 use local_mcpconnector\local\url_file;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(recyclebin::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(block_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(reset_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(settings_form::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(set_course_image::class)]
 /**
  * Course and structure: recycle bins, blocks through their configuration
  * form, the course image and the course reset through its form.
@@ -46,11 +51,6 @@ use local_mcpconnector\local\url_file;
  * @covers     \local_mcpconnector\local\settings_form
  * @covers     \local_mcpconnector\external\set_course_image
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(recyclebin::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(block_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(reset_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(settings_form::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(set_course_image::class)]
 final class course_structure_test extends \advanced_testcase {
     protected function tearDown(): void {
         url_file::set_test_fetcher(null);

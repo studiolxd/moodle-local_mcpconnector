@@ -132,7 +132,7 @@ final class module_form extends settings_form {
         require_once($CFG->dirroot . '/course/modlib.php');
         require_once($CFG->dirroot . '/course/lib.php');
 
-        if (!\course_modinfo::is_mod_type_visible_on_course($modname)) {
+        if (!compat::is_mod_type_visible_on_course($modname)) {
             // Modules that are not shown on the course page (question banks)
             // always live in section 0.
             $sectionnum = 0;

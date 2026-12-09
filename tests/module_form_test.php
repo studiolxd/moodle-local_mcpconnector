@@ -573,7 +573,13 @@ final class module_form_test extends \advanced_testcase {
             update_module::execute(cmid: (int) $subsection->cmid, settings: '{"name": "X"}');
             $this->fail('Subsections have no settings form of their own');
         } catch (\moodle_exception $e) {
-            $this->assertSame('error_moduleformredirects', $e->errorcode);
+            global $CFG;
+            if ((int) $CFG->branch < 500) {
+                // Moodle 4.5 (the first with subsections) already refuses the course module lookup.
+                $this->assertContains($e->errorcode, ['error_moduleformredirects', 'invalidcoursemoduleid']);
+            } else {
+                $this->assertSame('error_moduleformredirects', $e->errorcode);
+            }
         }
     }
 }

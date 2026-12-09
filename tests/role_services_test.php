@@ -172,9 +172,10 @@ final class role_services_test extends \advanced_testcase {
         $managerid = services::id(services::for_role('manager'));
         $DB->delete_records('external_services_functions', ['externalserviceid' => $managerid]);
 
-        $count = services::add_missing_functions(['mod_forum_mark_posts_read']);
+        // A function every supported Moodle version has (mod_forum_mark_posts_read only exists from 5.0).
+        $count = services::add_missing_functions(['mod_forum_get_forum_discussions']);
 
-        $this->assertSame(['mod_forum_mark_posts_read'], self::assigned('manager'));
+        $this->assertSame(['mod_forum_get_forum_discussions'], self::assigned('manager'));
         // One per role service.
         $this->assertSame(1, $count);
     }

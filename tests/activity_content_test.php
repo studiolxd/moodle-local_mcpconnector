@@ -38,6 +38,14 @@ use local_mcpconnector\local\lesson_pages;
 use local_mcpconnector\local\quiz_edit;
 use local_mcpconnector\local\url_file;
 
+#[\PHPUnit\Framework\Attributes\CoversClass(quiz_edit::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(lesson_pages::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(add_quiz_questions::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(add_lesson_pages::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(add_data_fields::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(import_data_preset::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(update_folder_files::class)]
+#[\PHPUnit\Framework\Attributes\CoversClass(add_book_chapters::class)]
 /**
  * Editing the content of existing activities: quiz slots, pages and
  * sections; lesson pages and jumps; database fields and presets; folder
@@ -55,14 +63,6 @@ use local_mcpconnector\local\url_file;
  * @covers     \local_mcpconnector\external\update_folder_files
  * @covers     \local_mcpconnector\external\add_book_chapters
  */
-#[\PHPUnit\Framework\Attributes\CoversClass(quiz_edit::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(lesson_pages::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(add_quiz_questions::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(add_lesson_pages::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(add_data_fields::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(import_data_preset::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(update_folder_files::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(add_book_chapters::class)]
 final class activity_content_test extends \advanced_testcase {
     protected function tearDown(): void {
         url_file::set_test_fetcher(null);
