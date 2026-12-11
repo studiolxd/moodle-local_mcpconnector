@@ -109,28 +109,21 @@ $string['deprovision_panel_warning'] = 'Se eliminaron los servicios y tokens en 
 $string['deprovision_success'] = 'Desprovisión completada: se eliminaron {$a} servicio(s) y se revocaron todas las claves del panel.';
 $string['editfunctions'] = 'Editar funciones';
 $string['email_body'] = 'Cuerpo del email';
-$string['email_body_default'] = 'Hola, {$a->firstname}:' . "
+$string['email_body_default'] = 'Hola, {$a->firstname}:
 
-" .
-    'Tu acceso a LMS MCP está listo. Hay dos formas de conectar tu asistente de IA:' . "
+Tu acceso a LMS MCP está listo. Hay dos formas de conectar tu asistente de IA:
 
-" .
-    '1) Claude Desktop o ChatGPT (recomendado). Añade un conector con la siguiente URL, elige autenticación OAuth e inicia sesión:' . "
+1) Claude Desktop o ChatGPT (recomendado). Añade un conector con la siguiente URL, elige autenticación OAuth e inicia sesión:
 
-" .
-    '   {$a->mcpurl}' . "
+   {$a->mcpurl}
 
-" .
-    '2) Herramientas que aceptan un token (Cursor, scripts, CLI). Usa la URL anterior y envía esta clave como cabecera:' . "
+2) Herramientas que aceptan un token (Cursor, scripts, CLI). Usa la URL anterior y envía esta clave como cabecera:
 
-" .
-    '   Authorization: Bearer {$a->mcpkey}' . "
+   Authorization: Bearer {$a->mcpkey}
 
-" .
-    'Mantén esta clave en un lugar seguro y contacta con tu administrador si necesitas una nueva.' . "
+Mantén esta clave en un lugar seguro y contacta con tu administrador si necesitas una nueva.
 
-" .
-    'Puedes consultar la documentación completa sobre cómo configurar el MCP en: {$a->docsurl}';
+Puedes consultar la documentación completa sobre cómo configurar el MCP en: {$a->docsurl}';
 $string['email_body_desc'] = 'Plantilla del cuerpo del email con la clave MCP. Placeholders: {$a->firstname}, {$a->lastname}, {$a->username}, {$a->email}, {$a->mcpkey}, {$a->mcpurl} (el endpoint MCP), {$a->docsurl} (la guía de conexión).';
 $string['email_section'] = 'Envío de claves por email';
 $string['email_subject'] = 'Asunto del email';
@@ -471,12 +464,12 @@ $string['privacy:metadata:localkeys:status'] = 'El estado de la clave (activa, s
 $string['privacy:metadata:localkeys:timecreated'] = 'Cuándo se creó la clave.';
 $string['privacy:metadata:localkeys:timemodified'] = 'Cuándo se modificó por última vez el registro de la clave.';
 $string['privacy:metadata:localkeys:userid'] = 'El usuario al que pertenece la clave MCP.';
-$string['privacy:metadata:moodlemcp'] = 'Datos enviados al panel del MCP Connector (el servicio de Studio LXD) para crear y gestionar las claves MCP del usuario. Con esa clave, el asistente de IA que conecte el usuario puede consultar y modificar en Moodle todo lo que permita su token de servicios web.';
-$string['privacy:metadata:moodlemcp:expiresat'] = 'Cuándo caduca la clave, si tiene caducidad.';
-$string['privacy:metadata:moodlemcp:fullname'] = 'El nombre completo del usuario y su rol principal, usados como etiqueta de la clave en el panel.';
-$string['privacy:metadata:moodlemcp:roles'] = 'Los roles del usuario mapeados a servicios MCP.';
-$string['privacy:metadata:moodlemcp:token'] = 'El token de servicios web generado para el usuario, con el que el panel llama a Moodle en su nombre.';
-$string['privacy:metadata:moodlemcp:userid'] = 'El ID de usuario de Moodle.';
+$string['privacy:metadata:panel'] = 'Datos enviados al panel del MCP Connector (el servicio de Studio LXD) para crear y gestionar las claves MCP del usuario. Con esa clave, el asistente de IA que conecte el usuario puede consultar y modificar en Moodle todo lo que permita su token de servicios web.';
+$string['privacy:metadata:panel:expiresat'] = 'Cuándo caduca la clave, si tiene caducidad.';
+$string['privacy:metadata:panel:fullname'] = 'El nombre completo del usuario y su rol principal, usados como etiqueta de la clave en el panel.';
+$string['privacy:metadata:panel:roles'] = 'Los roles del usuario mapeados a servicios MCP.';
+$string['privacy:metadata:panel:token'] = 'El token de servicios web generado para el usuario, con el que el panel llama a Moodle en su nombre.';
+$string['privacy:metadata:panel:userid'] = 'El ID de usuario de Moodle.';
 $string['privacy:metadata:preference:optout'] = 'Los servicios MCP de los que un administrador quitó al usuario, para que la sincronización automática no lo vuelva a añadir.';
 $string['secret_keep_blank'] = 'Déjalo en blanco para mantener el valor actual.';
 $string['service_edit_heading'] = 'Editar funciones del servicio "{$a}"';

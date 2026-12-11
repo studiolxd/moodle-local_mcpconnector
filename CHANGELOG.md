@@ -2,6 +2,17 @@
 
 All notable changes to the MCP Connector for Moodle (`local_mcpconnector`).
 
+## 1.8.2 — 2026-12-11
+
+Changes asked for by the Moodle Marketplace review. No change in behaviour and
+no database change.
+
+- The default text of the MCP key email (`email_body_default`) is now one plain
+  string in the language files, without concatenation, as the language string
+  rules require. The text is the same.
+- The privacy metadata strings of the data sent to the panel are now named
+  `privacy:metadata:panel*`.
+
 ## 1.8.1 — 2026-12-09
 
 Supported versions: **Moodle 4.5 to 5.3** (4.2–4.4 are out of support; 1.8.0
@@ -1268,7 +1279,7 @@ keys plugin upgrades on the internal date version (`$plugin->version`,
 
 ## 2.0 — 2026-07-10
 
-Rebuilt against the MoodleMCP panel v2 API and renamed from `local_moodlemcp`
+Rebuilt against the panel v2 API and renamed from `local_moodlemcp`
 to `local_mcpconnector`.
 
 ### Changed
@@ -1287,4 +1298,4 @@ to `local_mcpconnector`.
 - Panel request/response payloads (which carry tokens) are no longer logged.
 
 ### Requirements
-- Moodle 4.2–5.1. Requires a MoodleMCP panel account (commercial service).
+- Moodle 4.2–5.1. Requires a panel account (Studio LXD commercial service).

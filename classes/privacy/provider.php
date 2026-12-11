@@ -76,12 +76,12 @@ final class provider implements
         // the key VALUE is emailed by Moodle itself and never leaves the site
         // otherwise, and the email address is not sent at all.
         $collection->add_external_location_link('slxd.app', [
-            'userid' => 'privacy:metadata:moodlemcp:userid',
-            'fullname' => 'privacy:metadata:moodlemcp:fullname',
-            'token' => 'privacy:metadata:moodlemcp:token',
-            'roles' => 'privacy:metadata:moodlemcp:roles',
-            'expiresat' => 'privacy:metadata:moodlemcp:expiresat',
-        ], 'privacy:metadata:moodlemcp');
+            'userid' => 'privacy:metadata:panel:userid',
+            'fullname' => 'privacy:metadata:panel:fullname',
+            'token' => 'privacy:metadata:panel:token',
+            'roles' => 'privacy:metadata:panel:roles',
+            'expiresat' => 'privacy:metadata:panel:expiresat',
+        ], 'privacy:metadata:panel');
 
         $collection->add_database_table('local_mcpconnector_jobs', [
             'userid' => 'privacy:metadata:jobs:userid',

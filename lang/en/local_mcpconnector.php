@@ -121,28 +121,21 @@ $string['deprovision_panel_warning'] = 'Moodle-side services and tokens were rem
 $string['deprovision_success'] = 'Deprovisioned successfully: {$a} service(s) removed and every panel key revoked.';
 $string['editfunctions'] = 'Edit functions';
 $string['email_body'] = 'Email body';
-$string['email_body_default'] = 'Hello, {$a->firstname}:' . "
+$string['email_body_default'] = 'Hello, {$a->firstname}:
 
-" .
-    'Your LMS MCP access is ready. There are two ways to connect your AI assistant:' . "
+Your LMS MCP access is ready. There are two ways to connect your AI assistant:
 
-" .
-    '1) Claude Desktop or ChatGPT (recommended). Add a connector with the following URL, choose OAuth authentication and sign in:' . "
+1) Claude Desktop or ChatGPT (recommended). Add a connector with the following URL, choose OAuth authentication and sign in:
 
-" .
-    '   {$a->mcpurl}' . "
+   {$a->mcpurl}
 
-" .
-    '2) Tools that accept a token (Cursor, scripts, CLI). Use the URL above and send this key as a header:' . "
+2) Tools that accept a token (Cursor, scripts, CLI). Use the URL above and send this key as a header:
 
-" .
-    '   Authorization: Bearer {$a->mcpkey}' . "
+   Authorization: Bearer {$a->mcpkey}
 
-" .
-    'Keep this key somewhere safe and contact your administrator if you need a new one.' . "
+Keep this key somewhere safe and contact your administrator if you need a new one.
 
-" .
-    'The full documentation on how to set up the MCP is available at: {$a->docsurl}';
+The full documentation on how to set up the MCP is available at: {$a->docsurl}';
 $string['email_body_desc'] = 'Body template for the MCP key email. Placeholders: {$a->firstname}, {$a->lastname}, {$a->username}, {$a->email}, {$a->mcpkey}, {$a->mcpurl} (the MCP endpoint), {$a->docsurl} (the connection guide).';
 $string['email_section'] = 'Email key delivery';
 $string['email_subject'] = 'Email subject';
@@ -483,12 +476,12 @@ $string['privacy:metadata:localkeys:status'] = 'The key status (active, suspende
 $string['privacy:metadata:localkeys:timecreated'] = 'When the key was created.';
 $string['privacy:metadata:localkeys:timemodified'] = 'When the key record was last changed.';
 $string['privacy:metadata:localkeys:userid'] = 'The user the MCP key belongs to.';
-$string['privacy:metadata:moodlemcp'] = 'Data sent to the MCP Connector panel (the Studio LXD service) to create and manage the user\'s MCP keys. With that key, the AI assistant the user connects can read and change in Moodle whatever the user\'s web-service token allows.';
-$string['privacy:metadata:moodlemcp:expiresat'] = 'When the key expires, if it has an expiry.';
-$string['privacy:metadata:moodlemcp:fullname'] = 'The user\'s full name and main role, used as the key\'s label in the panel.';
-$string['privacy:metadata:moodlemcp:roles'] = 'The user roles mapped to MCP services.';
-$string['privacy:metadata:moodlemcp:token'] = 'The web service token generated for the user, which the panel uses to call Moodle on the user\'s behalf.';
-$string['privacy:metadata:moodlemcp:userid'] = 'The Moodle user ID.';
+$string['privacy:metadata:panel'] = 'Data sent to the MCP Connector panel (the Studio LXD service) to create and manage the user\'s MCP keys. With that key, the AI assistant the user connects can read and change in Moodle whatever the user\'s web-service token allows.';
+$string['privacy:metadata:panel:expiresat'] = 'When the key expires, if it has an expiry.';
+$string['privacy:metadata:panel:fullname'] = 'The user\'s full name and main role, used as the key\'s label in the panel.';
+$string['privacy:metadata:panel:roles'] = 'The user roles mapped to MCP services.';
+$string['privacy:metadata:panel:token'] = 'The web service token generated for the user, which the panel uses to call Moodle on the user\'s behalf.';
+$string['privacy:metadata:panel:userid'] = 'The Moodle user ID.';
 $string['privacy:metadata:preference:optout'] = 'The MCP services an administrator removed the user from, so the automatic sync does not add them back.';
 $string['secret_keep_blank'] = 'Leave blank to keep the current value.';
 $string['service_edit_heading'] = 'Edit functions for service "{$a}"';
